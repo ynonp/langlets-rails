@@ -29,7 +29,6 @@ class ImportCourseJob < ApplicationJob
         status: :processing,
         **cover_attributes(video)
       )
-      course.lessons.destroy_all
       course.save!
     else
       slug = generate_slug_with_video_id(title, video_id)

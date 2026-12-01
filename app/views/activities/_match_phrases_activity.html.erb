@@ -27,11 +27,18 @@
     class="flex-1 min-h-0 overflow-y-auto flex-col flex items-center bg-emerald-50 dark:bg-gray-950">
 
   <div class="w-full max-w-[460px] p-4 sm:py-6 flex-1 flex flex-col">
-    <h2 class="sr-only"><%= @activity.text_header || t(".instruction") %></h2>
+    <% if params[:sentence_by_sentence] %>
+      <h2 class="mb-2 text-lg font-semibold"><%= t(".sentence_by_sentence_title") %></h2>
+    <% else %>
+      <h2 class="sr-only"><%= @activity.text_header || t(".instruction") %></h2>
+    <% end %>
 
     <div class="flex items-center justify-between gap-4 mb-5">
       <p class="text-gray-500 dark:text-gray-400 text-xs sm:text-sm">
         <span data-match-activity-target="progressText"><%= t(".listen_choose_meaning", language: localized_language_name(params[:l2])) %></span>
+        <% if params[:sentence_by_sentence] %>
+          <span class="block mt-1"><%= t(".word_translation_hint") %></span>
+        <% end %>
       </p>
     </div>
     

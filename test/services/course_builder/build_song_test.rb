@@ -47,6 +47,35 @@ class CourseBuilder::BuildSongTest < ActiveSupport::TestCase
     assert_equal slug, @course.slug
   end
 
+  test "new lessons practice the watched sentences in video order" do
+    CourseBuilder::BuildSong.new(@progress, @course).call(@english)
+
+    lessons = @course.lessons.reload
+    refute_empty lessons
+    assert lessons.exists?(order: 4)
+
+    Current.set(translation_language: @english) do
+      lessons.each do |lesson|
+        activities = lesson.activities.order(:order).to_a
+        watch_index = activities.index { |activity| activity.is_a?(Activities::WatchVideoActivity) }
+        watch = activities.fetch(watch_index)
+        practice = activities.fetch(watch_index + 1)
+
+        assert_instance_of Activities::LearnSentenceBySentenceActivity, practice
+        assert_equal watch.order + 1, practice.order
+        assert_equal watch.ordered_phrases.map(&:id), practice.ordered_phrases.map(&:id)
+      end
+    end
+  end
+
+  test "rebuilding a course with existing lessons does not add sentence by sentence" do
+    @course.lessons.create!(name: "Existing lesson", slug: "existing", user: @user)
+
+    CourseBuilder::BuildSong.new(@progress, @course).call(@english)
+
+    refute Activities::LearnSentenceBySentenceActivity.exists?(lesson_id: @course.lessons.select(:id))
+  end
+
   test "phrases have similar sounds after build" do
     builder = CourseBuilder::BuildSong.new(@progress, @course)
     builder.call(@english)
@@ -73,7 +102,7 @@ class CourseBuilder::BuildSongTest < ActiveSupport::TestCase
     lesson2 = @course.lessons.find_by(order: 2)
     assert lesson2, "Lesson 2 should exist"
 
-    activity5 = lesson2.activities.find_by(order: 6)
+    activity5 = lesson2.activities.find_by(order: 7)
     assert activity5, "Activity 5 should exist in lesson 2"
     assert_instance_of Activities::ListenActivity, activity5
 

@@ -264,6 +264,8 @@ en:
       completed: "You've completed all the phrases."
       next: "Next"
     match_phrases_activity:
+      sentence_by_sentence_title: "Learn sentence by sentence"
+      word_translation_hint: "Tap or click any word to see its translation."
       instruction: "Click On The Translation"
       listen_choose_meaning: "Listen, then choose the %{language} meaning"
       tap_to_check: "Tap an answer to check it"

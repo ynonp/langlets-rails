@@ -263,6 +263,8 @@ es:
       completed: Has completado todas las frases.
       next: Siguiente
     match_phrases_activity:
+      sentence_by_sentence_title: "Aprende frase por frase"
+      word_translation_hint: "Toca cualquier palabra o haz clic en ella para ver su traducción."
       instruction: Selecciona la traducción
       listen_choose_meaning: Escucha y elige el significado en %{language}
       tap_to_check: Toca una respuesta para comprobarla

@@ -43,6 +43,8 @@ module CourseBuilder
       previous_language = Current.translation_language
       Current.translation_language = language
       ActiveRecord::Base.transaction do
+        include_sentence_practice = !course.lessons.exists? ||
+          Activities::LearnSentenceBySentenceActivity.exists?(lesson_id: course.lessons.select(:id))
         course.lessons.destroy_all
 
         l1 = Language.find_by(english_name: progress.clip_language)
@@ -160,6 +162,8 @@ module CourseBuilder
             end
           end
         end
+
+        created_lessons.each { |lesson| add_sentence_practice(lesson) } if include_sentence_practice
 
         Courses::ResolveUntitledName.call(course, lesson: created_lessons.first)
 
@@ -482,6 +486,17 @@ module CourseBuilder
         start_timestamp: first_timestamp,
         end_timestamp: last_timestamp
       )
+    end
+
+    def add_sentence_practice(lesson)
+      watch = lesson.activities.find_by!(type: Activities::WatchVideoActivity.sti_name)
+      return unless watch.phrases.exists?
+
+      lesson.activities.where("activities.order > ?", watch.order).update_all('"order" = "order" + 1')
+      practice = Activities::LearnSentenceBySentenceActivity.create!(
+        lesson:, order: watch.order + 1, user: watch.user
+      )
+      practice.phrases = watch.phrases
     end
 
     def create_lesson_1_activities(lesson, phrases, token_translations, user)

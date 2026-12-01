@@ -242,6 +242,8 @@ he:
       completed: "השלמתם את כל המשפטים."
       next: "הבא"
     match_phrases_activity:
+      sentence_by_sentence_title: "למדו משפט אחר משפט"
+      word_translation_hint: "הקישו או לחצו על כל מילה כדי לראות את התרגום שלה."
       instruction: "הקישו על התרגום"
       listen_choose_meaning: "הקשיבו, ואז בחרו את המשמעות ב%{language}"
       tap_to_check: "הקישו על תשובה כדי לבדוק אותה"

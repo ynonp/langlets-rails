@@ -205,6 +205,30 @@ class LessonsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-watch-video-activity-prefs-url-value]", count: 0
   end
 
+  test "sentence by sentence shows ordered audio prompts and word translations" do
+    english = languages(:english)
+    later = create_translated_phrase!(medium: @medium, l1: english, l2: english,
+      text_l1: "Later", text_l2: "Afterward", timestamp: "00:08")
+    earlier = create_translated_phrase!(medium: @medium, l1: english, l2: english,
+      text_l1: "First", text_l2: "Before anything else", timestamp: "00:04")
+    create_translated_token!(phrase: earlier, language: english, translation: "Before",
+      l1_start_index: 0, l1_end_index: 4, index_type: :character_index)
+    activity = Activities::LearnSentenceBySentenceActivity.create!(lesson: @lesson, order: 2, user: @user)
+    activity.phrases = [later, earlier]
+
+    get course_lesson_url(@course, @lesson, a: activity.order)
+
+    assert_response :success
+    assert_select "h2", text: "Learn sentence by sentence"
+    assert_select "p span", text: "Tap or click any word to see its translation."
+    assert_select "[data-match-activity-target='phraseContainer'][data-index='0']:not(.hidden)" do
+      assert_select "button[data-phrase='First'][data-main-video-player-segment-start-param='4.0']"
+      assert_select "[data-translation='Before']", text: "First"
+      assert_select "button[data-correct='true']", text: /Before anything else/
+    end
+    assert_select "[data-match-activity-target='phraseContainer'][data-index='1'].hidden button[data-phrase='Later']"
+  end
+
   test "flashcard shows the shared video player and configures its current phrase" do
     phrase = create_translated_phrase!(
       medium: @medium,
