@@ -1,6 +1,9 @@
 class Course < ApplicationRecord
   include FriendlyName # to_param -> slug, so course URLs use the slug not the id
 
+  has_one_attached :tiktok_cover
+  after_create_commit :enqueue_tiktok_cover, if: :tiktok?
+
   belongs_to :user
   belongs_to :create_song_progress, optional: true
   has_many :lessons, -> { order(order: :asc) }, dependent: :destroy
@@ -93,14 +96,15 @@ class Course < ApplicationRecord
     youtube_video_id.presence || VideoSource.video_id(main_media_url)
   end
 
-  # Reads the column first, then derives. Deliberately in that order: YouTube
-  # covers derive from main_media_url for free, so the ~all existing rows with a
-  # NULL column keep rendering with no backfill, while TikTok — whose covers are
-  # signed CDN URLs that can't be derived — gets the value oEmbed handed us at
-  # import time.
   def thumbnail_url(quality = "hqdefault")
     self[:thumbnail_url].presence || VideoSource.derived_thumbnail_url(main_media_url, quality)
   end
+
+  def enqueue_tiktok_cover
+    RefreshTiktokThumbnailUrlsJob.perform_later(id)
+  end
+  private :enqueue_tiktok_cover
+
   def translation_ready?(language = Current.translation_language)
     language && course_translations.ready.exists?(language_id: language.id)
   end

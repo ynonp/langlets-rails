@@ -4,7 +4,7 @@ require "json"
 module Tiktok
   # TikTok's public oEmbed endpoint. No API key and no quota, same as YouTube's.
   #
-  # It does three jobs here, and only the first is obvious:
+  # It checks availability and resolves short links:
   #
   # 1. Availability check — 400/403/404 for a private, deleted or region-blocked
   #    post, which is how the Add screen rejects a bad link *before* a credit
@@ -12,9 +12,6 @@ module Tiktok
   # 2. Short-link resolution — TikTok follows vt.tiktok.com/... server-side and
   #    hands back embed_product_id, the numeric post id. Nothing else can do
   #    this, so a share-sheet link only becomes importable through here.
-  # 3. Cover image — TikTok thumbnails are signed CDN URLs with an expiry, so
-  #    unlike YouTube they cannot be derived from the id. Imports::Create
-  #    stores the cover on courses.thumbnail_url.
   class Oembed
     UnavailableVideo = VideoSource::UnavailableVideo
 

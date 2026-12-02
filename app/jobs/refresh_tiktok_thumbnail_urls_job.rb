@@ -1,45 +1,45 @@
-# TikTok oEmbed returns signed CDN thumbnail URLs that expire after roughly two
-# days. Refresh them daily so course cards never reach the expiry embedded in a
-# stored URL. The lookup stays out of Course#thumbnail_url: rendering a gallery
-# must not make synchronous network requests or mutate records.
 class RefreshTiktokThumbnailUrlsJob < ApplicationJob
   queue_as :default
 
-  def perform
-    refreshed = 0
-    failed = 0
+  retry_on Tiktok::Cover::Unavailable, wait: :polynomially_longer, attempts: 4
 
-    tiktok_courses.find_each do |course|
-      next unless course.tiktok?
+  def perform(course_id = nil)
+    return store_cover(Course.find_by(id: course_id)) if course_id
 
-      video = VideoSource.fetch(course.main_media_url)
-      unless video.tiktok? && video.video_id.to_s == course.video_id.to_s
-        raise VideoSource::UnavailableVideo, "TikTok oEmbed returned a different video"
-      end
-
-      thumbnail_url = video.thumbnail_url.presence || Imports::VideoPreflight.tiktok_thumbnail_for(video)
-      next if thumbnail_url.blank?
-
-      course.update_column(:thumbnail_url, thumbnail_url)
-      refreshed += 1
-    rescue StandardError => e
-      failed += 1
-      Rails.logger.warn(
-        "RefreshTiktokThumbnailUrlsJob could not refresh course #{course.id}: #{e.message}"
-      )
+    counts = Hash.new(0)
+    Course.where("main_media_url ILIKE ?", "%tiktok.com/%").find_each do |course|
+      counts[store_cover(course)] += 1
+    rescue StandardError => error
+      counts[:failed] += 1
+      Rails.logger.warn "TikTok cover backfill failed for course #{course.id}: #{error.message}"
     end
-
-    Rails.logger.info(
-      "RefreshTiktokThumbnailUrlsJob refreshed #{refreshed} TikTok thumbnails; #{failed} failed"
-    )
+    Rails.logger.info "TikTok cover backfill: #{counts.inspect}"
+    counts
   end
 
   private
 
-  # Imports persist canonical URLs on www.tiktok.com. Keep the provider check as
-  # a second boundary so a malformed or legacy value containing that text never
-  # reaches TikTok oEmbed.
-  def tiktok_courses
-    Course.where("main_media_url ILIKE ?", "%://www.tiktok.com/%")
+  def store_cover(course)
+    return :skipped unless course&.tiktok?
+    return :skipped if course.tiktok_cover.attached?
+
+    source = course.main_media_url
+    image = Tiktok::Cover.fetch(source, video_id: course.video_id)
+    blob = ActiveStorage::Blob.create_and_upload!(
+      io: StringIO.new(image.bytes), filename: "tiktok-cover.#{image.extension}",
+      content_type: image.content_type, identify: false
+    )
+
+    course.with_lock do
+      return :skipped if course.main_media_url != source || course.tiktok_cover.attached?
+
+      ActiveStorage::Attachment.create!(record: course, name: "tiktok_cover", blob: blob)
+      path = Rails.application.routes.url_helpers.rails_storage_proxy_path(blob)
+      host = Rails.application.config.action_mailer.default_url_options[:host] if Rails.env.production?
+      course.update_column(:thumbnail_url, host ? "https://#{host}#{path}" : path)
+    end
+    :stored
+  ensure
+    blob.purge if blob&.persisted? && !blob.attachments.exists?
   end
 end

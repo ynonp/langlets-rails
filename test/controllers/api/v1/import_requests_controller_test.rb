@@ -173,7 +173,7 @@ class Api::V1::ImportRequestsControllerTest < ActionDispatch::IntegrationTest
 
   test "returns 422 for a long video before creating an import" do
     Youtube::Oembed.stub(:fetch, ->(_url) { oembed_video }) do
-      Imports::VideoPreflight.stub(:details_for, { duration: 1_501, thumbnail_url: nil }) do
+      Imports::VideoPreflight.stub(:duration_for, 1_501) do
         post api_v1_import_requests_url, params: import_params, headers: auth_headers(@token)
       end
     end
@@ -295,10 +295,7 @@ class Api::V1::ImportRequestsControllerTest < ActionDispatch::IntegrationTest
     assert_equal User::SIGNUP_CREDITS, @user.reload.credit_balance
   end
 
-  # TikTok covers can't be derived from the URL, so the value oEmbed returned is
-  # the only one there will ever be. It reaches the Queue card through the course
-  # the detection job builds.
-  test "a TikTok import carries the cover oEmbed returned" do
+  test "a TikTok import queues HTML cover retrieval" do
     stub_tiktok do
       post api_v1_import_requests_url,
            params: import_params(url: TIKTOK_SHORT),
@@ -309,7 +306,8 @@ class Api::V1::ImportRequestsControllerTest < ActionDispatch::IntegrationTest
     stub_tiktok { perform_enqueued_jobs only: DetectImportLanguageJob }
 
     course = request.reload.course
-    assert_equal TIKTOK_THUMB, course.thumbnail_url
+    assert_enqueued_with(job: RefreshTiktokThumbnailUrlsJob, args: [course.id])
+    assert_nil course.thumbnail_url
     assert course.tiktok?
   end
 

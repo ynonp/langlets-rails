@@ -17,7 +17,7 @@
       <priority>0.8</priority>
       <changefreq>weekly</changefreq>
       <%# Needs a real cover: Google drops a video entry with no thumbnail_loc,
-          and TikTok covers only exist once oEmbed has been stored. %>
+          and TikTok covers are stored by a background job. %>
       <% course_thumb = course_thumbnail_url(course) %>
       <% if course_thumb.present? && course.main_media_url.present? %>
         <video:video>

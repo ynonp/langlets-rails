@@ -16,13 +16,14 @@ class ImportCourseJobTest < ActiveJob::TestCase
     )
   end
 
-  # Without this the course renders no cover at all: TikTok's are signed CDN
-  # URLs that cannot be derived from the URL the way YouTube's can.
-  test "stores the TikTok cover oEmbed returned" do
-    course = run_job(TIKTOK_URL, video_for(:tiktok))
+  test "queues HTML cover retrieval for a TikTok import" do
+    course = nil
+    assert_enqueued_jobs 1, only: RefreshTiktokThumbnailUrlsJob do
+      course = run_job(TIKTOK_URL, video_for(:tiktok))
+    end
 
-    assert_equal TIKTOK_THUMB, course[:thumbnail_url]
-    assert_equal TIKTOK_THUMB, course.thumbnail_url
+    assert_enqueued_with(job: RefreshTiktokThumbnailUrlsJob, args: [course.id])
+    assert_nil course[:thumbnail_url]
     assert course.tiktok?
     assert_equal TIKTOK_ID, course.video_id
   end

@@ -32,7 +32,7 @@ module Imports
       end
     end
 
-    test "recovers a TikTok cover from the same metadata response used for duration" do
+    test "uses TikTok metadata for duration without reading its cover" do
       video = @video.with(provider: :tiktok, video_id: "6718335390845095173", thumbnail_url: nil)
       cover = "https://p19-common-sign.tiktokcdn-us.com/cover.jpg"
       metadata = {
@@ -44,7 +44,7 @@ module Imports
       VideoSource.stub(:fetch, video) do
         VideoPreflight.stub(:fetch_metadata, metadata) do
           result = VideoPreflight.call(URL)
-          assert_equal cover, result.video.thumbnail_url
+          assert_nil result.video.thumbnail_url
           assert_equal 90, result.duration_seconds
         end
       end
@@ -98,7 +98,7 @@ module Imports
       [ [ { duration: 90 }, 90 ], [ { media: { duration: 91 } }, 91 ] ].each do |body, expected|
         VideoPreflight.stub(:api_key, "test-key") do
           VideoPreflight.stub(:http_get, ->(_uri, _key) { body.to_json }) do
-            assert_equal expected, VideoPreflight.send(:details_for, @video).fetch(:duration)
+            assert_equal expected, VideoPreflight.send(:duration_for, @video)
           end
         end
       end

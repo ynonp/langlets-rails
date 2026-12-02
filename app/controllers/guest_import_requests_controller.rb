@@ -43,7 +43,6 @@ class GuestImportRequestsController < ApplicationController
       video_id: source.youtube_video_id,
       provider: VideoSource.provider(source.youtube_url),
       title: source.title,
-      thumbnail_url: source.thumbnail_url,
       clip_language: source.clip_language || clip_language,
       translation_language: source.translation_language
     )

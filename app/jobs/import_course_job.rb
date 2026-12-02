@@ -26,13 +26,12 @@ class ImportCourseJob < ApplicationJob
       course.assign_attributes(
         name: title,
         language: clip_language,
-        status: :processing,
-        **cover_attributes(video)
+        status: :processing
       )
       course.save!
     else
       slug = generate_slug_with_video_id(title, video_id)
-      course = create_course_with_unique_slug(user: user, name: title, slug: slug, main_media_url: progress.youtubeurl, language: clip_language, cover: cover_attributes(video))
+      course = create_course_with_unique_slug(user: user, name: title, slug: slug, main_media_url: progress.youtubeurl, language: clip_language)
     end
 
     Rails.logger.info "Starting ImportCourseJob for #{progress.youtubeurl}"
@@ -83,7 +82,7 @@ class ImportCourseJob < ApplicationJob
     Courses::Naming.call(title: title, video_id: video_id).slug
   end
 
-  def create_course_with_unique_slug(user:, name:, slug:, main_media_url:, language:, cover: {}, max_retries: 10)
+  def create_course_with_unique_slug(user:, name:, slug:, main_media_url:, language:, max_retries: 10)
     retries = 0
     begin
       course = Course.new(
@@ -92,8 +91,7 @@ class ImportCourseJob < ApplicationJob
         main_media_url: main_media_url,
         language: language,
         user: user,
-        status: :processing,
-        **cover
+        status: :processing
       )
 
       course.save!
@@ -116,22 +114,11 @@ class ImportCourseJob < ApplicationJob
   end
 
   # Best-effort by design: this job runs after the pipeline has already done the
-  # expensive work, so a weak title beats a failed import. One oEmbed call now
-  # serves the title *and* the cover — it used to fetch the same response and
-  # throw everything but the title away.
+  # expensive work, so a weak title beats a failed import.
   def resolve_video(url)
     VideoSource.fetch(url)
   rescue VideoSource::UnavailableVideo, StandardError => e
     Rails.logger.warn "oEmbed lookup failed for #{url.inspect}: #{e.message}"
     nil
-  end
-
-  # Only stored when it can't be derived from the URL later. YouTube covers
-  # derive for free, so those stay NULL — and a failed oEmbed must not blank an
-  # existing cover, hence the empty hash rather than an explicit nil.
-  def cover_attributes(video)
-    return {} if video.nil? || video.youtube? || video.thumbnail_url.blank?
-
-    { thumbnail_url: video.thumbnail_url }
   end
 end

@@ -1492,19 +1492,15 @@ Three asymmetries between the two providers drive most of the design:
   return true. **Ask `VideoSource.importable?`, not `video_id.present?`**, when
   the question is "can this be pasted" — the Add Video sheet rejects the most
   common TikTok paste otherwise.
-- **TikTok covers are not derivable.** YouTube's `img.youtube.com/vi/ID/…` is a
-  public static pattern, which is why a gallery of course cards costs zero
-  network calls. TikTok's are signed CDN URLs with an expiry. Imports use
-  oEmbed first and fall back to Supadata's `media.thumbnailUrl` from the same
-  metadata request that checks duration, after checking the video ID.
-  `courses.thumbnail_url` stores the result.
-  `Course#thumbnail_url` reads the column, then falls back to derivation. The
-  column is deliberately left NULL for YouTube. `RefreshTiktokThumbnailUrlsJob` runs
-  daily through Solid Queue and replaces every TikTok course's signed URL with
-  a fresh cover from either source before its lifetime ends. Each course is
-  isolated: an unavailable post or transient TikTok failure keeps the previous
-  URL and cannot prevent later courses from refreshing. Rendering never performs
-  this network request.
+- **TikTok covers come from the public post page.** Course creation queues
+  `RefreshTiktokThumbnailUrlsJob` immediately after commit. The job verifies
+  the post ID in TikTok's embedded JSON, tries the static cover fields first,
+  and downloads the image from a TikTok CDN. Active Storage holds the image and
+  `courses.thumbnail_url` points to its stable application URL. The daily run
+  backfills existing TikTok courses without an attachment and retries failed
+  downloads. Rendering never makes a provider request. Supadata preflight
+  metadata still checks duration, and oEmbed still resolves short links.
+  YouTube continues to derive covers from the video ID.
 - **TikTok is vertical.** The full player and course preview pick their aspect
   ratio from the provider. The watch-video lesson player instead gives every
   provider the same sticky `clamp(160px, 30vh, 280px)` height so its transcript
@@ -1949,7 +1945,7 @@ download is verified before it counts:
   - **Identity in the Library is `(youtube_video_id, language_id)`**, enforced for published courses by a partial unique index. L2 publish/readiness and name live in `course_translations`.
   - `main_media_url` is free text and unreliable for comparison (`youtu.be/X` vs `watch?v=X&t=9`) — always compare `youtube_video_id`, via `VideoSource`.
   - `youtube_video_id` holds whichever provider's id; `Course#video_id` falls back to parsing `main_media_url` for legacy rows where it is blank.
-  - `thumbnail_url` is nullable and NULL for YouTube by design: `Course#thumbnail_url` reads it, then derives from `main_media_url`. Only providers whose covers cannot be derived (TikTok) store a value.
+  - `thumbnail_url` is nullable and NULL for YouTube by design: `Course#thumbnail_url` reads it, then derives from `main_media_url`. TikTok stores the URL of its Active Storage cover.
   - **User ownership**: All courses belong to a specific user (creator). Note this is *creator*, not *owner* — under dedupe, a course is a shared community artifact other users have enrollments and progress against, which is why `Ability` still grants `:manage, Course` to admins only.
 - **Relationships**:
   - One-to-many with Lessons

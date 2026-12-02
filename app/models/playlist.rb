@@ -32,10 +32,7 @@ class Playlist < ApplicationRecord
   end
 
   def cover_image_url
-    first_course = courses.first
-    return nil unless first_course&.main_media_url.present?
-
-    Medium.new(url: first_course.main_media_url).thumbnail_url
+    courses.first&.thumbnail_url
   end
 
   def destroy_with_all_courses
