@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Feed tab when selected: the same disc with a stronger halo. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="28dp"
+    android:height="28dp"
+    android:viewportWidth="28"
+    android:viewportHeight="28">
+    <!-- Halo -->
+    <path
+        android:fillColor="@color/app_accent"
+        android:fillAlpha="0.4"
+        android:pathData="M14,0a14,14 0,1 1,0 28a14,14 0,1 1,0 -28z" />
+    <!-- Disc -->
+    <path
+        android:fillColor="@color/app_accent"
+        android:pathData="M14,2.5a11.5,11.5 0,1 1,0 23a11.5,11.5 0,1 1,0 -23z" />
+    <!-- Play glyph, optically centred -->
+    <path
+        android:fillColor="@color/app_on_accent"
+        android:pathData="M11.5,9v10l8,-5z" />
+</vector>

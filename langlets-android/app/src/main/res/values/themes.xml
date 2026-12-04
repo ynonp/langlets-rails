@@ -45,13 +45,17 @@
 
     <style name="Widget.Langlets.BottomNavigation" parent="Widget.Material3.BottomNavigationView">
         <item name="android:background">@color/app_surface</item>
-        <item name="itemIconTint">@color/bottom_navigation_item</item>
+        <!-- No bar-wide icon tint: each icon colours itself from its checked
+             state (fillColor="@color/bottom_navigation_item"), which is what
+             lets the Feed play disc stay green when it is not selected. -->
+        <item name="itemIconTint">@null</item>
         <item name="itemTextColor">@color/bottom_navigation_item</item>
         <item name="itemActiveIndicatorStyle">@style/Widget.Langlets.BottomNavigation.ActiveIndicator</item>
         <item name="elevation">0dp</item>
-        <!-- Five tabs: smaller icons and labels than the Material defaults
-             (24dp / 12sp) so the labels fit without truncating. -->
-        <item name="itemIconSize">20dp</item>
+        <!-- Five tabs. Every icon is a 28dp box: the Feed disc fills it and
+             the other glyphs sit inside at about 22dp, so all the labels line
+             up. Labels are 10sp so five fit without truncating. -->
+        <item name="itemIconSize">28dp</item>
         <item name="itemTextAppearanceInactive">@style/TextAppearance.Langlets.BottomNavigation</item>
         <item name="itemTextAppearanceActive">@style/TextAppearance.Langlets.BottomNavigation</item>
     </style>

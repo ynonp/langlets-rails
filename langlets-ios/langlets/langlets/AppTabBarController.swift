@@ -258,19 +258,26 @@ final class AppTabBarController: UITabBarController {
         }
     }
 
-    /// Smaller than the system default, so five tabs fit with room to spare,
-    /// with the Feed drawn as a larger accent-coloured play button.
+    /// The tab bar's two colours, matching the web app tokens: selected tabs
+    /// are `--color-app-accent`, the rest a muted blue-grey. Every icon and
+    /// label goes through these, so no tab is ever plain white.
+    static let unselectedColor = UIColor(red: 125 / 255, green: 142 / 255, blue: 156 / 255, alpha: 1)
+    static let onAccentColor = UIColor(red: 5 / 255, green: 32 / 255, blue: 18 / 255, alpha: 1)
+
+    /// The Feed's play disc is drawn to fit the icon slot (30pt) exactly. A
+    /// 30pt SF Symbol is taller than that and pushed into the "Feed" label.
+    static let feedIconSize: CGFloat = 30
+
     private static func tabBarItem(for tab: Tab) -> UITabBarItem {
         if tab.isFeed {
-            let configuration = UIImage.SymbolConfiguration(pointSize: 30, weight: .regular)
-            let image = UIImage(systemName: tab.image, withConfiguration: configuration)?
-                .withTintColor(accentColor, renderingMode: .alwaysOriginal)
-            let selectedImage = UIImage(systemName: tab.selectedImage, withConfiguration: configuration)?
-                .withTintColor(accentColor, renderingMode: .alwaysOriginal)
-            return UITabBarItem(title: tab.title, image: image, selectedImage: selectedImage)
+            return UITabBarItem(
+                title: tab.title,
+                image: feedDisc(haloAlpha: 0.18),
+                selectedImage: feedDisc(haloAlpha: 0.4)
+            )
         }
 
-        let configuration = UIImage.SymbolConfiguration(pointSize: 17, weight: .regular)
+        let configuration = UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)
         return UITabBarItem(
             title: tab.title,
             image: UIImage(systemName: tab.image, withConfiguration: configuration),
@@ -278,16 +285,49 @@ final class AppTabBarController: UITabBarController {
         )
     }
 
+    /// A green disc with a dark play triangle and a soft halo, rendered as an
+    /// original-colour image so the tab bar's tint never greys it out. The
+    /// halo is the only difference between unselected and selected.
+    private static func feedDisc(haloAlpha: CGFloat) -> UIImage {
+        let size = CGSize(width: feedIconSize, height: feedIconSize)
+        let image = UIGraphicsImageRenderer(size: size).image { _ in
+            let bounds = CGRect(origin: .zero, size: size)
+            accentColor.withAlphaComponent(haloAlpha).setFill()
+            UIBezierPath(ovalIn: bounds).fill()
+
+            accentColor.setFill()
+            UIBezierPath(ovalIn: bounds.insetBy(dx: 2.5, dy: 2.5)).fill()
+
+            // Optically centred: a triangle's visual centre sits left of its box.
+            let play = UIBezierPath()
+            let midX = bounds.midX + 1.2
+            play.move(to: CGPoint(x: midX - 4.5, y: bounds.midY - 6))
+            play.addLine(to: CGPoint(x: midX + 6, y: bounds.midY))
+            play.addLine(to: CGPoint(x: midX - 4.5, y: bounds.midY + 6))
+            play.close()
+            onAccentColor.setFill()
+            play.fill()
+        }
+        return image.withRenderingMode(.alwaysOriginal)
+    }
+
     private static func applyCompactAppearance(to tabBar: UITabBar) {
-        let titleFont = UIFont.systemFont(ofSize: 10, weight: .medium)
+        let titleFont = UIFont.systemFont(ofSize: 10, weight: .semibold)
         let appearance = UITabBarAppearance()
         appearance.configureWithDefaultBackground()
         for itemAppearance in [appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance, appearance.compactInlineLayoutAppearance] {
-            itemAppearance.normal.titleTextAttributes = [.font: titleFont]
-            itemAppearance.selected.titleTextAttributes = [.font: titleFont]
+            itemAppearance.normal.iconColor = unselectedColor
+            itemAppearance.normal.titleTextAttributes = [.font: titleFont, .foregroundColor: unselectedColor]
+            itemAppearance.selected.iconColor = accentColor
+            itemAppearance.selected.titleTextAttributes = [.font: titleFont, .foregroundColor: accentColor]
         }
         tabBar.standardAppearance = appearance
         tabBar.scrollEdgeAppearance = appearance
+        // iOS 26's floating bar draws its selection highlight from tintColor,
+        // and some glass states ignore the appearance colours above, so set
+        // both tint properties too.
+        tabBar.tintColor = accentColor
+        tabBar.unselectedItemTintColor = unselectedColor
     }
 
     private func webViews(in view: UIView) -> [WKWebView] {

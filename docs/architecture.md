@@ -4060,9 +4060,17 @@ option.
 #### Feed (`/app/feed`, the middle tab)
 
 The native tab bar has five tabs: Home, Library, **Feed**, Vocabulary, Create.
-Feed sits in the middle and is drawn as a play button (iOS `play.circle`
-symbol at 30pt in the accent colour, Android `ic_tab_feed`). The other tabs use
-smaller icons (17pt / 20dp) and 10pt/10sp labels so five fit.
+Feed sits in the middle as a play button: a green disc with a dark play
+triangle and a soft halo that gets stronger when selected. It is always green,
+never greyed out. The disc is sized to the icon slot so it never covers its
+label. On iOS, `AppTabBarController.feedDisc` renders a 30pt original-colour
+image, because a 30pt SF Symbol overflows into the title. On Android,
+`ic_tab_feed` is a state selector over two vectors. Every other tab uses one
+colour rule: accent green when selected, `#7D8E9C` otherwise, for both icon and
+label. iOS sets this through `UITabBarAppearance` plus `tintColor` /
+`unselectedItemTintColor`. On Android the bar's `itemIconTint` is `@null` and
+each icon vector fills itself from `@color/bottom_navigation_item`, with all
+icons in the same 28dp box. Labels are 10pt/10sp so five tabs fit.
 
 **What it shows.** `App::FeedController#show` lists the user's own library,
 meaning courses from their ready imports (`ready_imported_course_ids`) plus
@@ -4086,9 +4094,16 @@ when the slide becomes active, and prefetches the next one. The track uses the
 full player's timing rules. The endpoint scopes lookups to the same library
 query, so it 404s for anything else. The scroller is `position: fixed` with
 `scroll-snap-type: y mandatory`, and an IntersectionObserver (60%) picks the
-active slide. **Only one provider iframe exists at a time**: activating a slide
-destroys the previous adapter and mounts a fresh `YoutubeAdapter` or
-`TiktokAdapter` with `controls: false`. It does not use `main-video-player`.
+active slide. **At most three provider iframes exist**: those of the active
+slide and its previous and next neighbours. Anything further away is
+destroyed. Each is a `YoutubeAdapter` or `TiktokAdapter` with
+`controls: false`. The next slide is *primed* while the current one plays: it
+is played muted until the provider reports PLAYING, which makes it buffer, then
+paused and parked at the transcript start. Swiping to it starts instantly, and
+swiping back to the previous slide reuses its paused player. Autoplay: the
+native shells allow sound without a gesture. In a browser, if the active video
+is not PLAYING within 1.2s, it is retried muted (`autoMuted`, not persisted),
+and the mute button shows muted, so one tap gives sound. It does not use `main-video-player`.
 The feed plays the whole transcript segment on a loop, with no lesson
 segments or `video:*` events. A transparent tap layer covers every iframe. It
 toggles play/pause, and it is also what lets vertical swipes reach the

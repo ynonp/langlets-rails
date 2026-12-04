@@ -8,14 +8,22 @@ import { PlayerState } from "../players/player_states"
 // plays one lesson segment with a transcript; this plays many videos in a row
 // and needs only a loop, a subtitle line and a mute switch.
 //
-// Exactly one provider iframe exists at a time. A slide that scrolls into view
-// gets a fresh adapter; the previous one is destroyed. Twenty live YouTube
-// iframes would melt a phone, and the poster image covers the swap.
+// At most three provider iframes exist: the active slide, the one after it and
+// the one before it. The next slide is *primed* while the current one plays:
+// its player is created, played muted until the provider reports PLAYING (which
+// is what makes it buffer), then paused on its first frame. Swiping to it then
+// starts playback instantly instead of from a cold iframe. Anything further
+// away is destroyed. Twenty live YouTube iframes would melt a phone.
+//
+// Autoplay: the native shells allow playback with sound without a gesture. A
+// browser may not; if the active video hasn't started within AUTOPLAY_GRACE_MS
+// it is retried muted, and the mute button shows it, one tap from sound.
 //
 // Every slide carries a transparent tap layer above its iframe. Without it the
 // iframe swallows the touch and a vertical swipe never reaches the scroller.
 const CAPTION_MODES = ["both", "original", "off"]
 const TICK_MS = 150
+const AUTOPLAY_GRACE_MS = 1200
 const STORAGE_MUTED = "langlets:feed:muted"
 const STORAGE_CAPTIONS = "langlets:feed:captions"
 
@@ -24,6 +32,7 @@ export default class extends Controller {
 
   connect() {
     this.subtitles = new Map()
+    this.players = new Map()
     // Pristine copies of the server-rendered slides, taken before any of them
     // is activated: each further round is built from these.
     this.templates = this.slideTargets.map((slide) => slide.cloneNode(true))
@@ -62,19 +71,24 @@ export default class extends Controller {
   // --- actions -----------------------------------------------------------
 
   togglePlay() {
-    if (!this.adapter) return
+    if (!this.current) return
     if (this.playing) {
       this.userPaused = true
-      this.adapter.pauseVideo()
+      this.current.adapter.pauseVideo()
     } else {
       this.userPaused = false
-      this.applyMute()
-      this.adapter.playVideo()
+      this.play(this.current)
     }
   }
 
   toggleMute() {
-    this.muted = !this.muted
+    if (this.autoMuted) {
+      // Muted by the autoplay fallback, not by choice: one tap gives sound.
+      this.autoMuted = false
+      this.muted = false
+    } else {
+      this.muted = !this.muted
+    }
     this.writeSetting(STORAGE_MUTED, String(this.muted))
     this.applyMute()
     this.renderSettings()
@@ -117,7 +131,7 @@ export default class extends Controller {
   // on top of it), so stop the sound before the navigation starts.
   pause() {
     this.userPaused = true
-    this.adapter?.pauseVideo()
+    this.current?.adapter.pauseVideo()
   }
 
   // --- slide lifecycle ---------------------------------------------------
@@ -133,7 +147,7 @@ export default class extends Controller {
   activate(slide) {
     if (slide === this.activeSlide) return
 
-    this.teardown()
+    this.deactivate()
     this.activeSlide = slide
     this.userPaused = false
     slide.dataset.active = "true"
@@ -142,90 +156,165 @@ export default class extends Controller {
     // library in a fresh random order, so there is always a slide to swipe to.
     if (this.slideTargets.indexOf(slide) >= this.slideTargets.length - 2) this.appendRound()
 
+    const entry = this.playerFor(slide)
+    entry.priming = false
+    this.current = entry
+    this.playing = entry.state === PlayerState.PLAYING
+    slide.dataset.playing = String(this.playing)
+
+    this.loadSubtitles(slide).then((track) => {
+      if (this.current !== entry) return
+      entry.track = track
+      this.track = track
+      if (track) entry.adapter.seekTo(track.start)
+      if (!document.hidden && !this.suspended) this.play(entry)
+      this.startTicking()
+    })
+
+    this.keepNeighbours(slide)
+  }
+
+  // Leave the active slide: stop it and clear its UI, but keep its player
+  // alive — it is the "previous" slide now, and swiping back should be instant.
+  deactivate() {
+    clearInterval(this.ticker)
+    clearTimeout(this.autoplayTimer)
+    this.ticker = null
+    this.track = null
+    this.playing = false
+    const slide = this.activeSlide
+    if (slide) {
+      this.current?.adapter.pauseVideo()
+      delete slide.dataset.active
+      delete slide.dataset.playing
+      this.renderLine(slide, null)
+      this.renderProgress(slide, 0)
+    }
+    this.current = null
+    this.activeSlide = null
+  }
+
+  teardown() {
+    this.deactivate()
+    ;[...this.players.keys()].forEach((slide) => this.destroyPlayer(slide))
+  }
+
+  // Previous, current and next keep their players; the next one is primed.
+  keepNeighbours(slide) {
+    const index = this.slideTargets.indexOf(slide)
+    const previous = this.slideTargets[index - 1]
+    const next = this.slideTargets[index + 1]
+    const keep = new Set([previous, slide, next].filter(Boolean))
+
+    ;[...this.players.keys()].forEach((other) => {
+      if (!keep.has(other)) this.destroyPlayer(other)
+    })
+    if (next) this.prime(next)
+  }
+
+  playerFor(slide) {
+    if (this.players.has(slide)) return this.players.get(slide)
+
     const mount = document.createElement("div")
     mount.className = "feed-player-mount"
     slide.querySelector("[data-feed-player]").replaceChildren(mount)
 
     const Adapter = slide.dataset.provider === "tiktok" ? TiktokAdapter : YoutubeAdapter
-    const adapter = new Adapter(mount, {
-      videoId: slide.dataset.videoId,
-      controls: false,
-      hl: document.documentElement.lang,
-    })
-    this.adapter = adapter
-    adapter.onStateChange((state) => {
-      if (this.adapter !== adapter) return
-      this.playing = state === PlayerState.PLAYING
-      if (this.playing) slide.dataset.started = "true"
-      slide.dataset.playing = String(this.playing)
-      // A loop is driven by the tick; ENDED only happens on the last frame of
-      // videos whose transcript runs to the very end.
-      if (state === PlayerState.ENDED && !this.userPaused) this.restart()
-    })
-
-    this.loadSubtitles(slide).then((track) => {
-      if (this.adapter !== adapter) return
-      this.track = track
-      this.applyMute()
-      if (track) adapter.seekTo(track.start)
-      if (!document.hidden && !this.suspended) adapter.playVideo()
-      this.startTicking()
-    })
-
-    // Warm the next slide's transcript so swiping doesn't wait on the network.
-    const next = this.slideTargets[this.slideTargets.indexOf(slide) + 1]
-    if (next) this.loadSubtitles(next)
+    const entry = {
+      slide,
+      adapter: new Adapter(mount, { videoId: slide.dataset.videoId, controls: false, hl: document.documentElement.lang }),
+      state: PlayerState.UNSTARTED,
+      track: null,
+      priming: false,
+    }
+    entry.adapter.onStateChange((state) => this.stateChanged(entry, state))
+    this.players.set(slide, entry)
+    return entry
   }
 
-  appendRound() {
-    if (this.templates.length === 0) return
-
-    const round = shuffle(this.templates)
-    // Don't play the same video twice in a row across the round boundary.
-    const last = this.slideTargets[this.slideTargets.length - 1]
-    if (round.length > 1 && round[0].dataset.videoId === last?.dataset.videoId) {
-      round.push(round.shift())
-    }
-    this.element.append(...round.map((template) => template.cloneNode(true)))
-  }
-
-  teardown() {
-    clearInterval(this.ticker)
-    this.ticker = null
-    this.track = null
-    this.playing = false
-    if (this.activeSlide) {
-      delete this.activeSlide.dataset.active
-      delete this.activeSlide.dataset.started
-      delete this.activeSlide.dataset.playing
-      this.renderLine(this.activeSlide, null)
-      this.renderProgress(this.activeSlide, 0)
-      this.activeSlide.querySelector("[data-feed-player]")?.replaceChildren()
-    }
+  destroyPlayer(slide) {
+    const entry = this.players.get(slide)
+    if (!entry) return
+    this.players.delete(slide)
     try {
-      this.adapter?.destroy()
+      entry.adapter.destroy()
     } catch (_error) {
       // A provider iframe that never finished loading can throw on destroy.
     }
-    this.adapter = null
-    this.activeSlide = null
+    slide.querySelector("[data-feed-player]")?.replaceChildren()
+    delete slide.dataset.started
+  }
+
+  // Load the next video ahead of time: play it muted until the provider says
+  // PLAYING (stateChanged pauses it there), parked at the transcript start.
+  prime(slide) {
+    const entry = this.playerFor(slide)
+    if (entry.primed || entry.priming) return
+
+    entry.priming = true
+    this.loadSubtitles(slide).then((track) => {
+      if (!entry.priming || this.players.get(slide) !== entry) return
+      entry.track = track
+      entry.adapter.mute()
+      if (track) entry.adapter.seekTo(track.start)
+      entry.adapter.playVideo()
+    })
+  }
+
+  stateChanged(entry, state) {
+    entry.state = state
+    // A first frame is on screen: the poster can go, even for a primed slide.
+    if (state === PlayerState.PLAYING) entry.slide.dataset.started = "true"
+
+    if (entry.priming && state === PlayerState.PLAYING) {
+      entry.priming = false
+      entry.primed = true
+      entry.adapter.pauseVideo()
+      if (entry.track) entry.adapter.seekTo(entry.track.start)
+      return
+    }
+
+    if (entry !== this.current) return
+    this.playing = state === PlayerState.PLAYING
+    entry.slide.dataset.playing = String(this.playing)
+    if (this.playing) clearTimeout(this.autoplayTimer)
+    // A loop is driven by the tick; ENDED only happens on the last frame of
+    // videos whose transcript runs to the very end.
+    if (state === PlayerState.ENDED && !this.userPaused) this.restart()
+  }
+
+  play(entry) {
+    this.applyMute()
+    entry.adapter.playVideo()
+
+    clearTimeout(this.autoplayTimer)
+    if (this.muted || this.autoMuted) return
+    this.autoplayTimer = setTimeout(() => {
+      if (this.current !== entry || this.playing || this.userPaused || this.suspended || document.hidden) return
+      // Sound was refused (browser autoplay policy). Muted playback is always
+      // allowed; the mute button now shows muted, one tap from sound.
+      this.autoMuted = true
+      this.renderSettings()
+      this.applyMute()
+      entry.adapter.playVideo()
+    }, AUTOPLAY_GRACE_MS)
   }
 
   restart() {
-    if (!this.adapter || !this.track) return
-    this.adapter.seekTo(this.track.start)
-    this.adapter.playVideo()
+    if (!this.current || !this.track) return
+    this.current.adapter.seekTo(this.track.start)
+    this.current.adapter.playVideo()
   }
 
   suspend() {
     this.suspended = true
-    this.adapter?.pauseVideo()
+    this.current?.adapter.pauseVideo()
   }
 
   resume() {
     this.suspended = false
-    if (document.hidden || this.userPaused) return
-    this.adapter?.playVideo()
+    if (document.hidden || this.userPaused || !this.current) return
+    this.play(this.current)
   }
 
   handleVisibility() {
@@ -257,13 +346,13 @@ export default class extends Controller {
   }
 
   async tick() {
-    const adapter = this.adapter
-    const slide = this.activeSlide
+    const entry = this.current
     const track = this.track
-    if (!adapter || !slide || !track) return
+    if (!entry || !track) return
+    const slide = entry.slide
 
-    const time = await adapter.getCurrentTime()
-    if (adapter !== this.adapter || !Number.isFinite(time)) return
+    const time = await entry.adapter.getCurrentTime()
+    if (entry !== this.current || !Number.isFinite(time)) return
 
     if (this.playing && track.end > track.start && time >= track.end) {
       this.restart()
@@ -303,13 +392,14 @@ export default class extends Controller {
   // --- settings ----------------------------------------------------------
 
   applyMute() {
-    if (!this.adapter) return
-    if (this.muted) this.adapter.mute()
-    else this.adapter.unMute()
+    const adapter = this.current?.adapter
+    if (!adapter) return
+    if (this.muted || this.autoMuted) adapter.mute()
+    else adapter.unMute()
   }
 
   renderSettings() {
-    this.element.dataset.muted = String(this.muted)
+    this.element.dataset.muted = String(this.muted || this.autoMuted)
     this.element.dataset.captions = this.captionMode
   }
 

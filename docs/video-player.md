@@ -85,8 +85,8 @@ players differ in *how the iframe is shown* and *who listens to its events*,
 not in the underlying playback logic.
 
 The Feed tab (`/app/feed`, `feed_controller.js`) is **not** one of these: it
-drives the provider adapters directly, with one iframe at a time, looping the
-whole transcript segment. Changes to the adapter contract (including the
+drives the provider adapters directly, with up to three iframes (current,
+previous, and a primed next one), looping the whole transcript segment. Changes to the adapter contract (including the
 Feed-only `mute`/`unMute`) must still keep it working. See "Feed" in
 `docs/architecture.md`.
 
