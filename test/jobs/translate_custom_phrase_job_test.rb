@@ -50,14 +50,13 @@ class TranslateCustomPhraseJobTest < ActiveJob::TestCase
 
   test "calls the supported provider model and persists its response" do
     chat = Minitest::Mock.new
-    chat.expect(:with_temperature, chat, [0.2])
-    chat.expect(:with_provider_options, chat, reasoning_effort: "none")
+    chat.expect(:with_thinking, chat, effort: :low)
     chat.expect(:with_instructions, chat) do |instructions|
       instructions.include?("Spanish") && instructions.include?("English")
     end
     chat.expect(:ask, Struct.new(:content).new("There is no time left."), [@phrase.text_l1])
     factory = ->(**options) {
-      assert_equal({model: "deepseek-v4-pro:cloud", provider: :ollama, assume_model_exists: true}, options)
+      assert_equal({model: "gpt-6.2-sol", provider: :openai, protocol: :responses}, options)
       chat
     }
     RubyLLM.stub(:chat, factory) do

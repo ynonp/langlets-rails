@@ -51,10 +51,10 @@ materializes timed phrases directly, so `force_alignment` is skipped. TikTok ret
 Supadata and download paths because Gemini cannot ingest its post URL.
 
 Each success is checkpointed under `data.stt_candidates`, so interrupted runs do not repay a
-provider that already finished. When both succeed, GPT-5.6 Sol reconciles their complete texts at
-temperature 0. When only one succeeds it is used directly and Sol is skipped. If both fail, YouTube
-uses the same Gemini 3.7 Flash timed-transcript fallback and skips alignment; TikTok fails because no
-third transcription route exists. A Sol failure falls back to the valid ElevenLabs result.
+provider that already finished. When both succeed, GPT-6.2 Sol reconciles their complete texts at
+low reasoning effort. A single successful candidate is used directly. If both fail, YouTube uses
+the Gemini 3.7 Flash timed-transcript fallback and skips alignment. TikTok fails because it has no
+third transcription route. A Sol failure falls back to the valid ElevenLabs result.
 
 Scribe's `spacing` and `audio_event` entries (`[cantando]`, `[Applause]`) are dropped, and its text
 is rebuilt from surviving timed words. An ElevenLabs-only result can therefore reuse those timings
@@ -150,12 +150,12 @@ one branch failing never discards another branch's completed — and already per
 | Step                       | Model                                           | Provider                                               |
 | -------------------------- | ----------------------------------------------- | ------------------------------------------------------ |
 | detect_language            | Scribe v2 / YouTube Gemini video fallback      | ElevenLabs / Gemini 2.5 then 3.7 Flash                 |
-| extract_lyrics             | Dual STT + reconciliation / timed YouTube fallback | Supadata + ElevenLabs + GPT-5.6 Sol / Gemini 3.7 Flash |
+| extract_lyrics             | Dual STT + reconciliation / timed YouTube fallback | Supadata + ElevenLabs + GPT-6.2 Sol / Gemini 3.7 Flash |
 | force_alignment            | Forced Alignment API / structured line fallback | ElevenLabs / Gemini 2.5 Flash                          |
 | add_lessons                | `gemini-3.8-flash`                                | Google Generative AI                                   |
 | extract_compounds / rate_lessons | `gemini-3.5-flash-lite`                       | Google Generative AI                                   |
-| translate                  | `deepseek-v4-pro:cloud`                         | Ollama cloud via `@ai-sdk/openai-compatible`           |
-| add_token_translations     | `deepseek-v4-pro:cloud`                         | Ollama cloud, 200-line chunks                          |
+| translate                  | `gpt-6.2-sol`                                   | OpenAI Responses API |
+| add_token_translations     | `gpt-6.2-sol`                                   | OpenAI Responses API, 200-line chunks |
 
 `add_token_translations` is deliberately not on flash-lite: on a long chunk of a language it reads
 poorly it echoes each source word back with a plausible part of speech instead of translating it,
@@ -259,7 +259,7 @@ summary }` where `failed` maps branch → error message.
 
 ```sh
 # HTTP server (what Deno Deploy runs)
-PIPELINE_HMAC_SECRET=... SUPADATA_KEY=... ELEVEN_LABS_KEY=... OPENAI_API_KEY=... GOOGLE_GENERATIVE_AI_API_KEY=... OLLAMA_API_KEY=... \
+PIPELINE_HMAC_SECRET=... SUPADATA_KEY=... ELEVEN_LABS_KEY=... OPENAI_API_KEY=... GOOGLE_GENERATIVE_AI_API_KEY=... \
   deno task serve
 
 # tests / typecheck
@@ -272,8 +272,7 @@ HTTP server and a Rails callback server on random loopback ports, then sends the
 in production.
 
 Env vars: `PIPELINE_HMAC_SECRET` (required), `SUPADATA_KEY`, `ELEVEN_LABS_KEY`, `OPENAI_API_KEY`,
-`GOOGLE_GENERATIVE_AI_API_KEY`, `OLLAMA_API_KEY`, `OLLAMA_BASE_URL` (defaults to
-`https://ollama.com/v1`). For local runs copy `.env.example` to `.env` (gitignored) — the `serve`
+`GOOGLE_GENERATIVE_AI_API_KEY`. For local runs copy `.env.example` to `.env` (gitignored) — the `serve`
 task loads it via `--env-file`; real environment variables win over the file. On Deno
 Deploy set them in the dashboard instead.
 

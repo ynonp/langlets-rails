@@ -1554,10 +1554,10 @@ download path because it has no Gemini URL fallback.
 
 Each successful raw result is immediately checkpointed under
 `data["stt_candidates"]`, keyed by provider. This makes an interrupted run resume only the missing
-provider instead of repaying both. When both candidates exist, GPT-5.6 Sol reconciles the complete
-texts with structured output, reasoning effort `none`, and temperature 0. Neither source is treated
-as authoritative: the prompt asks Sol to preserve speech while resolving disagreement through
-context, grammar, and proper names.
+provider instead of repaying both. When both candidates exist, GPT-6.2 Sol reconciles the complete
+texts through the OpenAI Responses API with structured output and low reasoning effort. The prompt
+asks Sol to preserve speech in both sources and resolve disagreements using context, grammar, and
+proper names.
 
 Scribe's word sequence is the timing backbone for that reconciliation. A word-sequence diff finds
 unchanged anchors; those words keep their exact Scribe timestamps while adopting harmless spelling
@@ -1754,11 +1754,9 @@ single phrase longer than the cap occupies its own oversized chunk. One translat
 is fanned out to every occurrence; on resume, a
 completed occurrence is reused for its still-missing duplicates without an LLM call. Deduplication
 uses the complete ordered word text, preserving separate translations when context differs. The
-chunks run through the existing four-worker pool against DeepSeek V4 Pro through Ollama with
-reasoning effort `none` and temperature 0. The local pool remains concurrent even when the Ollama
-endpoint serializes requests upstream. The
-token prompt retains the established contextual, natural-translation policy. For English output it
-selects a worked example by the clip/source language; Spanish, French, Arabic, Greek, German,
+chunks run through the four-worker pool with GPT-6.2 Sol. Sentence translation and token glosses
+use the OpenAI Responses API with low reasoning effort. The token prompt retains the established
+contextual, natural-translation policy. For English output it selects a worked example by the clip/source language; Spanish, French, Arabic, Greek, German,
 Swedish, and Hebrew examples all demonstrate that source language translated into English. Exact
 English-to-Hebrew and Chinese-target examples cover those output directions; other output
 languages omit English-specific examples rather than showing a contradictory translation
@@ -4712,9 +4710,9 @@ Repeated saves preserve the
 existing translation and review state. The response includes the saved item ID.
 Custom vocabulary saves (both MCP and manual entry) enqueue
 `TranslateCustomPhraseJob` when the phrase lacks a translation in the requested
-target language. The job uses the existing RubyLLM/Ollama credentials with
-`deepseek-v4-pro:cloud`, temperature 0.2 and reasoning effort `none`, matching
-the course pipeline translation model/settings, to translate the full sentence asynchronously. It retries
+target language. The job uses the Rails OpenAI credential through RubyLLM to
+translate the full sentence asynchronously with `gpt-6.2-sol` and low reasoning
+effort on the Responses API. It retries
 temporary failures, and saves a `PhraseTranslation` without overwriting an
 existing translation. Enqueueing waits for the save transaction to commit.
 Repeated saves of older items also enqueue missing translations.

@@ -106,8 +106,7 @@ export async function extractLyrics(ctx: PipelineContext): Promise<void> {
               schema: reconciliationSchema,
               system: reconcileTranscriptsPrompt(ctx.clipLanguage),
               prompt: `SUPADATA:\n${supadata.text}\n\nELEVENLABS:\n${elevenlabs.text}`,
-              temperature: 0,
-              providerOptions: { openai: { reasoningEffort: "none" } },
+              providerOptions: { openai: { reasoningEffort: "low" } },
             });
             lastResponseText = JSON.stringify(result.object);
             const cleaned = cleanupTranscript(result.object.transcript);

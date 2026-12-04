@@ -5,7 +5,6 @@
     "jsr:@std/cli@1": "1.0.29",
     "jsr:@std/internal@^1.0.12": "1.0.14",
     "npm:@ai-sdk/google@^2.0.17": "2.0.82_zod@4.4.3",
-    "npm:@ai-sdk/openai-compatible@^1.0.11": "1.0.46_zod@4.4.3",
     "npm:@ai-sdk/openai@^2.0.53": "2.0.117_zod@4.4.3",
     "npm:ai@^5.0.44": "5.0.216_zod@4.4.3",
     "npm:zod@^4.4.3": "4.4.3"
@@ -36,14 +35,6 @@
     },
     "@ai-sdk/google@2.0.82_zod@4.4.3": {
       "integrity": "sha512-5Sl8QOvx7ificYVyM6X9Qh4yGhNk7nOMfBdBKtYYeC0YHUOnR+mJVodh+AOtBMZ5eR0X9iPitW7UXC1PPiprrw==",
-      "dependencies": [
-        "@ai-sdk/provider",
-        "@ai-sdk/provider-utils@3.0.30_zod@4.4.3",
-        "zod"
-      ]
-    },
-    "@ai-sdk/openai-compatible@1.0.46_zod@4.4.3": {
-      "integrity": "sha512-l++VpNaAntmdp2zqUhfHJy11hGJGvsjQW4yFXv5pJ3kh0xOlrz8X3IUvlygrJJtdsuSdPzbhk2CWuclJV2Z1Eg==",
       "dependencies": [
         "@ai-sdk/provider",
         "@ai-sdk/provider-utils@3.0.30_zod@4.4.3",
@@ -125,7 +116,6 @@
     "dependencies": [
       "jsr:@std/assert@^1.0.13",
       "npm:@ai-sdk/google@^2.0.17",
-      "npm:@ai-sdk/openai-compatible@^1.0.11",
       "npm:@ai-sdk/openai@^2.0.53",
       "npm:ai@^5.0.44",
       "npm:zod@^4.4.3"

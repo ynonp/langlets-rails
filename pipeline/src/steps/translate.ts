@@ -204,13 +204,7 @@ async function translateChunk(
           missing.length === chunk.length ? undefined : missing.map((line) => line.number),
         ),
         prompt: input,
-        temperature: 0.2,
-        // deepseek-v4-pro is a thinking model and reasons by default, spending
-        // ~10x the output tokens and ~8x the wall time to reach the same
-        // translation. The key must be the provider name from models.ts and
-        // camelCase; `reasoning_effort` is silently dropped by the SDK. Other
-        // providers ignore an unknown key, so this is safe if the model changes.
-        providerOptions: { ollama: { reasoningEffort: "none" } },
+        providerOptions: { openai: { reasoningEffort: "low" } },
       });
       lastResponse = text;
 
