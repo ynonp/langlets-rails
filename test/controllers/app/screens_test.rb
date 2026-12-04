@@ -317,6 +317,7 @@ module App
 
       get "/app", headers: NATIVE
       assert_response :success
+      assert_select "a[href=?]", daily_challenge_path, count: 0
     end
 
     test "signed-in language onboarding urls redirect to the challenge" do

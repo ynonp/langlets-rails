@@ -2694,8 +2694,9 @@ prepare a recommendation. User delivery preferences and other notification kinds
 are unchanged. Re-enable explicitly in production configuration when ready.
 
 
-`/daily_challenge` is an authenticated page shared by web and native. Web has a
-Daily challenge navigation link; native Home has a challenge card. First use
+`/daily_challenge` is an authenticated page shared by web and native. It is
+accessible from web navigation and existing notification links. The native Home
+tab omits the Daily Langlets card. First use
 selects one or more target languages, email/push preference, a local reminder
 time, and an IANA timezone. The `challenge-timezone` Stimulus controller selects
 the browser/device timezone when available, and the form lets the user correct
