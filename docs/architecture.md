@@ -4104,9 +4104,13 @@ track and the first PLAYING event. If playback stalls, the
 feed tries once more muted after 1.2s. YouTube's controls stay accessible, with feed
 actions, subtitles, and swipe space outside the iframe.
 
-The active TikTok card mounts a fresh embed with `autoplay=1` and
-`force_muted=1`, removed when the slide deactivates. TikTok cards have no
-sound toggle for this autoplay mode. After the iframe reports ready, the feed
+The active TikTok card mounts a fresh embed with `autoplay=1` and sound on
+by default. The embed is removed when the slide deactivates. Muting applies
+for the rest of the Feed visit and subsequent TikTok cards use
+`force_muted=1`. Turning sound back on for a forced-muted card replaces its
+embed and restores the playhead once playback starts. If the sound-capable
+embed needs a gesture, its own Play button is exposed while idle, with
+swipe space beside it. After the iframe reports ready, the feed
 waits 1.2s for autoplay and sends one play command if the card is still active
 and playback has stalled. TikTok cards retain a swipe layer with scripted
 play/pause and use TikTok's state events to sync the transcript. Playback

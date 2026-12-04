@@ -23,6 +23,7 @@ export default class extends Controller {
   connect() {
     this.subtitles = new Map()
     this.players = new Map()
+    this.tiktokSoundEnabled = true
     this.muted = this.readSetting(STORAGE_MUTED, "true") === "true"
     this.captionMode = this.readSetting(STORAGE_CAPTIONS, "both")
     if (!CAPTION_MODES.includes(this.captionMode)) this.captionMode = "both"
@@ -80,6 +81,11 @@ export default class extends Controller {
   }
 
   toggleMute() {
+    if (this.current?.embedAutoplay) {
+      this.toggleTikTokSound(this.current)
+      return
+    }
+
     if (this.autoMuted) {
       // Muted by the autoplay fallback, not by choice: one tap gives sound.
       this.autoMuted = false
@@ -90,6 +96,40 @@ export default class extends Controller {
     this.writeSetting(STORAGE_MUTED, String(this.muted))
     this.applyMute()
     this.renderSettings()
+  }
+
+  async toggleTikTokSound(entry) {
+    const { slide } = entry
+    if (entry.soundEnabled) {
+      entry.muted = !entry.muted
+      this.tiktokSoundEnabled = !entry.muted
+      slide.dataset.sound = entry.muted ? "muted" : "on"
+      if (entry.muted) {
+        entry.adapter.mute()
+        if (!this.playing && this.canAutoplay(entry)) this.play(entry)
+      } else {
+        entry.adapter.unMute()
+      }
+      return
+    }
+
+    // TikTok's force_muted parameter locks the iframe's volume. Replace
+    // that embed only when the learner asks for sound.
+    const resumeAt = await entry.adapter.getCurrentTime()
+    if (entry !== this.current || this.suspended || document.hidden) return
+
+    this.tiktokSoundEnabled = true
+    clearTimeout(this.autoplayTimer)
+    this.destroyPlayer(slide)
+    const replacement = this.playerFor(slide, { soundEnabled: true })
+    replacement.resumeAt = resumeAt
+    this.current = replacement
+    replacement.adapter.unMute()
+    this.playing = false
+    slide.dataset.playing = "false"
+    slide.dataset.sound = "on"
+    this.loadTrack(replacement)
+    if (!this.userPaused) this.watchEmbedAutoplay(replacement)
   }
 
   cycleCaptions() {
@@ -162,24 +202,33 @@ export default class extends Controller {
 
     this.loadNextPage()
 
-    const entry = this.playerFor(slide)
+    const soundEnabled = slide.dataset.provider === "tiktok" && this.tiktokSoundEnabled
+    const entry = this.playerFor(slide, { soundEnabled })
     this.current = entry
+    if (soundEnabled) {
+      slide.dataset.sound = "on"
+      entry.adapter.unMute()
+    }
     entry.positioned = false
     entry.track = null
     this.playing = entry.state === PlayerState.PLAYING
     slide.dataset.playing = String(this.playing)
 
-    this.loadSubtitles(slide).then((track) => {
+    this.loadTrack(entry)
+
+    if (entry.embedAutoplay) this.watchEmbedAutoplay(entry)
+    else if (this.canAutoplay(entry)) this.play(entry)
+    this.keepNeighbours(slide)
+  }
+
+  loadTrack(entry) {
+    this.loadSubtitles(entry.slide).then((track) => {
       if (this.current !== entry) return
       entry.track = track
       this.track = track
       if (this.playing) this.positionAtTranscriptStart(entry)
       this.startTicking()
     })
-
-    if (entry.embedAutoplay) this.watchEmbedAutoplay(entry)
-    else if (this.canAutoplay(entry)) this.play(entry)
-    this.keepNeighbours(slide)
   }
 
   async loadNextPage() {
@@ -248,7 +297,7 @@ export default class extends Controller {
     }
   }
 
-  playerFor(slide) {
+  playerFor(slide, { soundEnabled = false } = {}) {
     if (this.players.has(slide)) return this.players.get(slide)
 
     const mount = document.createElement("div")
@@ -261,13 +310,14 @@ export default class extends Controller {
       slide,
       adapter: new Adapter(mount, {
         videoId: slide.dataset.videoId,
-        controls: !embedAutoplay,
+        controls: !embedAutoplay || soundEnabled,
         allowAutoplay: !embedAutoplay,
         hl: document.documentElement.lang,
-        autoplay: embedAutoplay && !document.hidden && !this.suspended,
-        forceMuted: embedAutoplay,
+        autoplay: embedAutoplay && !document.hidden && !this.suspended && !this.userPaused,
+        forceMuted: embedAutoplay && !soundEnabled,
       }),
       embedAutoplay,
+      soundEnabled,
       state: PlayerState.UNSTARTED,
       track: null,
     }
@@ -287,6 +337,7 @@ export default class extends Controller {
     }
     slide.querySelector("[data-feed-player]")?.replaceChildren()
     delete slide.dataset.started
+    delete slide.dataset.sound
   }
 
   stateChanged(entry, state) {
@@ -312,10 +363,11 @@ export default class extends Controller {
   }
 
   positionAtTranscriptStart(entry) {
-    if (entry.positioned || !entry.track) return
+    const resumeAt = entry.resumeAt > 0 ? entry.resumeAt : entry.track?.start
+    if (entry.positioned || !Number.isFinite(resumeAt)) return
     entry.positioned = true
     // YouTube can fall back to UNSTARTED if seekTo runs before the first play.
-    if (entry.track.start > 0) entry.adapter.seekTo(entry.track.start)
+    if (resumeAt > 0) entry.adapter.seekTo(resumeAt)
   }
 
   async watchEmbedAutoplay(entry) {

@@ -87,7 +87,10 @@ not in the underlying playback logic.
 The Feed tab (`/app/feed`, `feed_controller.js`) is **not** one of these: it
 drives the provider adapters directly, with up to three iframes (current,
 previous YouTube, and a preloaded next YouTube), looping the whole transcript
-segment. The active TikTok card mounts with iframe autoplay and forced mute.
+segment. The active TikTok card autoplays with sound by default. Later
+TikTok cards use the same sound choice for the rest of the Feed visit.
+Turning sound back on for a forced-muted embed replaces it and resumes
+from the current position.
 Changes to the adapter contract must keep Feed playback working. See "Feed" in
 `docs/architecture.md`.
 

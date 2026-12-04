@@ -496,6 +496,13 @@
   transition: opacity 150ms ease;
 }
 .feed-slide[data-playing="false"] .feed-paused-icon { opacity: 1; }
+/* Let learners tap TikTok's own Play control if the sound-enabled iframe
+   needs a gesture. The side gutters still accept swipes. */
+.feed-slide[data-sound][data-playing="false"] .feed-stage {
+  left: max(20px, env(safe-area-inset-left, 0px));
+  right: max(20px, env(safe-area-inset-right, 0px));
+}
+.feed-slide[data-sound][data-playing="false"] .feed-tap { visibility: hidden; }
 
 .feed-top {
   position: absolute;
@@ -561,8 +568,10 @@
 .feed-practice svg { width: 22px; height: 22px; }
 
 .feed-icon-muted { display: none; }
-.feed[data-muted="true"] .feed-icon-sound { display: none; }
-.feed[data-muted="true"] .feed-icon-muted { display: block; }
+.feed[data-muted="true"] .feed-slide[data-provider="youtube"] .feed-icon-sound,
+.feed-slide[data-provider="tiktok"]:not([data-sound="on"]) .feed-icon-sound { display: none; }
+.feed[data-muted="true"] .feed-slide[data-provider="youtube"] .feed-icon-muted,
+.feed-slide[data-provider="tiktok"]:not([data-sound="on"]) .feed-icon-muted { display: block; }
 .feed[data-captions="original"] .feed-cc { color: var(--color-app-accent); }
 .feed[data-captions="both"] .feed-cc { color: #FFC94D; }
 .feed[data-captions="off"] .feed-cc { opacity: 0.55; text-decoration: line-through; }

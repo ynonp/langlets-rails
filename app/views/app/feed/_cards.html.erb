@@ -34,12 +34,10 @@
           <span><%= t("app.feed.show.practice") %></span>
         <% end %>
       <% end %>
-      <% unless course.tiktok? %>
-        <button type="button" class="feed-rail-btn feed-mute" data-action="feed#toggleMute" aria-label="<%= t("app.feed.show.mute") %>">
-          <svg class="feed-icon-sound" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
-          <svg class="feed-icon-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 5M22 9l-5 5"/></svg>
-        </button>
-      <% end %>
+      <button type="button" class="feed-rail-btn feed-mute" data-action="feed#toggleMute" aria-label="<%= t("app.feed.show.mute") %>">
+        <svg class="feed-icon-sound" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
+        <svg class="feed-icon-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 5M22 9l-5 5"/></svg>
+      </button>
       <button type="button" class="feed-rail-btn feed-cc" data-action="feed#cycleCaptions" aria-label="<%= t("app.feed.show.captions") %>">CC</button>
       <%= link_to course_path(course), class: "feed-rail-btn", data: { action: "feed#pause", turbo_prefetch: false }, aria: { label: t("app.feed.show.course") } do %>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.8h.01"/></svg>

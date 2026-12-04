@@ -129,3 +129,67 @@ test("the next five cards are requested once when the active card nears the end"
   assert.deepEqual(inserted, ["<section>Next batch</section>"])
   assert.equal(controller.nextUrlValue, "/app/feed/page.json?cursor=later")
 })
+
+test("turning on TikTok sound replaces the locked embed at the same position", async (t) => {
+  const { controller, entry } = setup(t)
+  const slide = { dataset: { playing: "true" } }
+  const commands = []
+  entry.slide = slide
+  entry.adapter.getCurrentTime = async () => 23
+  const replacement = {
+    slide,
+    embedAutoplay: true,
+    soundEnabled: true,
+    adapter: {
+      unMute: () => commands.push("unmute"),
+      mute: () => commands.push("mute"),
+      seekTo: (time) => commands.push(["seek", time]),
+    },
+  }
+  Object.assign(controller, {
+    destroyPlayer: (target) => assert.equal(target, slide),
+    playerFor: (target, options) => {
+      assert.equal(target, slide)
+      assert.deepEqual(options, { soundEnabled: true })
+      return replacement
+    },
+    loadTrack() {},
+    watchEmbedAutoplay() {},
+  })
+
+  await controller.toggleTikTokSound(entry)
+  assert.equal(controller.current, replacement)
+  assert.equal(slide.dataset.sound, "on")
+  controller.stateChanged(replacement, 1)
+  await controller.toggleTikTokSound(replacement)
+  assert.equal(slide.dataset.sound, "muted")
+  assert.deepEqual(commands, ["unmute", ["seek", 23], "mute"])
+})
+
+test("later TikTok cards use the sound choice for this Feed visit", async (t) => {
+  const { controller, entry } = setup(t)
+  const options = []
+  const makeSlide = () => ({ dataset: { provider: "tiktok" } })
+  let unmuteCount = 0
+  entry.adapter.unMute = () => { unmuteCount += 1 }
+  entry.adapter.mute = () => {}
+  Object.assign(controller, {
+    tiktokSoundEnabled: true,
+    deactivate() {},
+    loadTrack() {},
+    keepNeighbours() {},
+    watchEmbedAutoplay() {},
+    playerFor(slide, settings) {
+      options.push(settings)
+      return { ...entry, slide, soundEnabled: settings.soundEnabled }
+    },
+  })
+
+  controller.activate(makeSlide())
+  assert.equal(controller.current.slide.dataset.sound, "on")
+  await controller.toggleTikTokSound(controller.current)
+  controller.activate(makeSlide())
+
+  assert.deepEqual(options, [{ soundEnabled: true }, { soundEnabled: false }])
+  assert.equal(unmuteCount, 1)
+})
