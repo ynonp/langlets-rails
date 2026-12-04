@@ -18,7 +18,7 @@ We use `docs/architecture.md` to reflect the state of the platform and for futur
 - Verify imports with Japanese audio. A translated Japanese subtitle track alone does not establish the source language.
 
 ## Deploy
-- Use `kamal deploy` to deploy the app to production
+- Pushing to `main` deploys the app to production (GitHub Actions runs `kamal deploy`; see "Production Deploys" below)
 - pipeline runs on its own server you have access `ynon@pipeline.langlets.app`
 - deploy production pipeline requires: ssh to the server, cd langlets-rails, sudo git pull, sudo systemctl start langlets-pipeline, sudo systemctl stop langlets-pipeline
 
@@ -89,9 +89,10 @@ env(viewport-segment-width 0 0, 40%);
 
 ## Production Deploys
 1. Do not run `bin/kamal deploy` locally — this devbox only has podman, and podman's `buildx` lacks the `--builder` flag Kamal's build step relies on, so it fails immediately.
-2. Production deploys run via GitHub Actions instead: `.github/workflows/deploy.yml` is a manual `workflow_dispatch` job that checks out a branch/commit, configures production credentials and SSH, and runs `bundle exec kamal deploy` on the runner.
-3. Trigger it with `gh workflow run deploy.yml --ref <branch-or-sha>` (defaults to `main` if `--ref` is omitted). Track it with `gh run list --workflow=deploy.yml` / `gh run watch <run-id>`.
-4. Deploys are serialized (`concurrency: production-deploy`, `cancel-in-progress: false`), so a second dispatch queues behind one already running rather than racing it.
+2. Production deploys run via GitHub Actions instead: `.github/workflows/deploy.yml` checks out the commit, configures production credentials and SSH, and runs `bundle exec kamal deploy` on the runner.
+3. **Every push to `main` deploys automatically.** To deploy `main`, just push; do not also run `gh workflow run deploy.yml`, which queues a redundant second deploy of the same commit. Track the push-triggered run with `gh run list --workflow=deploy.yml` / `gh run watch <run-id>`.
+4. Use the manual trigger (`gh workflow run deploy.yml --ref <branch-or-sha>`) only to deploy something other than a fresh push to `main`: another branch or commit, or a redeploy.
+5. Deploys are serialized (`concurrency: production-deploy`, `cancel-in-progress: false`), so a second run queues behind one already running rather than racing it.
 
 ## Native App Tabs
 1. Every time we change paths in the app also check the links on the native (iOS + Android) apps tabs.
