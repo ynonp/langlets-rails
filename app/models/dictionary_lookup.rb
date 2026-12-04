@@ -26,6 +26,8 @@ class DictionaryLookup < ApplicationRecord
   enum :status, { generating: 0, ready: 1, failed: 2 }
   enum :illustration_status, { drawing: 0, drawn: 1, unavailable: 2 }, prefix: :illustration
 
+  scope :with_ready_illustration, -> { ready.illustration_drawn.joins(:illustration_attachment) }
+
   validates :query, presence: true, length: { maximum: MAX_QUERY_LENGTH }
   validates :direction, inclusion: { in: DIRECTIONS }, allow_nil: true
   validate :languages_differ

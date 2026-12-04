@@ -22,3 +22,6 @@ production:
   cleanup_expired_review_lessons:
     class: CleanupExpiredReviewLessonsJob
     schedule: every day at 6am
+  backfill_vocabulary_illustrations:
+    class: BackfillVocabularyIllustrationsJob
+    schedule: every day at 6:30am

@@ -25,14 +25,18 @@ class TabBadgeComponent(
 ) : LangletsBridgeComponent(name, delegate) {
 
     @Serializable
-    data class MessageData(val titles: List<String>? = null, val locale: String? = null)
+    data class MessageData(
+        val titles: List<String>? = null,
+        val feedTitle: String? = null,
+        val locale: String? = null
+    )
 
     override fun onReceive(message: Message) {
         if (message.event != "badgeChanged") return
 
         message.data<MessageData>()?.let { data ->
             if (data.locale in listOf("en", "he", "es")) Langlets.interfaceLocale = data.locale
-            data.titles?.let { activity?.updateTabTitles(it) }
+            data.titles?.let { activity?.updateTabTitles(it, data.feedTitle) }
         }
         activity?.setTabsVisible(true)
     }

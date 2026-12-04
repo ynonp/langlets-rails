@@ -127,6 +127,15 @@ export default class TiktokAdapter {
     this.send("pause");
   }
 
+  // Only the Feed toggles sound; lesson players never call these.
+  mute() {
+    this.send("mute");
+  }
+
+  unMute() {
+    this.send("unMute");
+  }
+
   seekTo(seconds) {
     const target = Number(seconds);
     if (!Number.isFinite(target)) return;

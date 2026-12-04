@@ -49,6 +49,15 @@
         <item name="itemTextColor">@color/bottom_navigation_item</item>
         <item name="itemActiveIndicatorStyle">@style/Widget.Langlets.BottomNavigation.ActiveIndicator</item>
         <item name="elevation">0dp</item>
+        <!-- Five tabs: smaller icons and labels than the Material defaults
+             (24dp / 12sp) so the labels fit without truncating. -->
+        <item name="itemIconSize">20dp</item>
+        <item name="itemTextAppearanceInactive">@style/TextAppearance.Langlets.BottomNavigation</item>
+        <item name="itemTextAppearanceActive">@style/TextAppearance.Langlets.BottomNavigation</item>
+    </style>
+
+    <style name="TextAppearance.Langlets.BottomNavigation" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:textSize">10sp</item>
     </style>
 
     <style name="Widget.Langlets.BottomNavigation.ActiveIndicator"

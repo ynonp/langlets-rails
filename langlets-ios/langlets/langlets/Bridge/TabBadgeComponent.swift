@@ -23,7 +23,7 @@ final class TabBadgeComponent: BridgeComponent {
         NotificationCenter.default.post(
             name: .queueBadgeDidChange,
             object: nil,
-            userInfo: ["count": data.count, "titles": data.titles ?? []]
+            userInfo: ["count": data.count, "titles": data.titles ?? [], "feedTitle": data.feedTitle ?? ""]
         )
     }
 }
@@ -32,6 +32,7 @@ private extension TabBadgeComponent {
     struct MessageData: Decodable {
         let count: Int
         let titles: [String]?
+        let feedTitle: String?
         let locale: String?
     }
 }

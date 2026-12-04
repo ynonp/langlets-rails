@@ -318,9 +318,13 @@ module ActivitiesHelper
     token_ids = tokens.select { |token| token.phrase.user_id == owner.id }.map(&:id)
     return {} if token_ids.empty?
 
-    owner.dictionary_lookups.ready.illustration_drawn.where(phrase_token_id: token_ids)
-      .joins(:illustration_attachment).with_attached_illustration.order(id: :asc)
-      .to_h { |lookup| [[lookup.phrase_token_id, lookup.native_language_id], rails_blob_path(lookup.illustration)] }
+    saved_images = owner.phrase_token_users.where(phrase_token_id: token_ids)
+      .joins(:illustration_attachment).with_attached_illustration
+      .to_h { |entry| [ [ entry.phrase_token_id, entry.language_id ], rails_blob_path(entry.illustration) ] }
+    dictionary_images = owner.dictionary_lookups.with_ready_illustration.where(phrase_token_id: token_ids)
+      .with_attached_illustration.order(id: :asc)
+      .to_h { |lookup| [ [ lookup.phrase_token_id, lookup.native_language_id ], rails_blob_path(lookup.illustration) ] }
+    saved_images.merge(dictionary_images)
   end
 
   def flashcard_distractors(correct_word:, candidate_words:)

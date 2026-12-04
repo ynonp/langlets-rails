@@ -69,7 +69,11 @@
     "modal keeps that inside the screen the user opened rather than dropping them",
     "back onto Home mid-purchase. Note that Pro cannot actually be BOUGHT on",
     "Android — the apple-purchase bridge component has no counterpart here — so",
-    "this is presentation only until Play Billing is wired up."
+    "this is presentation only until Play Billing is wired up.",
+    "",
+    "The Feed tab root (/app/feed) turns pull-to-refresh off: it is a vertical",
+    "video pager, and on the first slide a downward swipe would otherwise reload",
+    "the page (and reshuffle the feed) instead of doing nothing."
   ],
   "rules": [
     {
@@ -156,6 +160,15 @@
       ],
       "properties": {
         "context": "modal",
+        "pull_to_refresh_enabled": false
+      }
+    },
+    {
+      "patterns": [
+        "^/app/feed(\\?.*)?$"
+      ],
+      "properties": {
+        "context": "default",
         "pull_to_refresh_enabled": false
       }
     }

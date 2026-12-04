@@ -2,7 +2,7 @@ import HotwireNative
 import UIKit
 import WebKit
 
-/// The native tab bar hosting the four app screens. Each tab owns its own
+/// The native tab bar hosting the five app screens. Each tab owns its own
 /// Navigator, so switching is instant and every tab keeps its webview — scroll
 /// position and page state survive.
 ///
@@ -17,25 +17,47 @@ final class AppTabBarController: UITabBarController {
         let path: String
         let image: String
         let selectedImage: String
+        /// The Feed tab: drawn larger, as a round play button, in the accent colour.
+        var isFeed = false
     }
+
+    /// The app's accent green (`--color-app-accent` in application.tailwind.css).
+    static let accentColor = UIColor(red: 29 / 255, green: 199 / 255, blue: 124 / 255, alpha: 1)
 
     static let tabs: [Tab] = [
         Tab(title: localizedAppString("Home", comment: "Tab title"), path: "/app", image: "house", selectedImage: "house.fill"),
         Tab(title: localizedAppString("Library", comment: "Tab title"), path: "/app/library", image: "square.grid.2x2", selectedImage: "square.grid.2x2.fill"),
+        // The Feed sits in the middle as a play button: the user's own videos,
+        // shuffled, full screen. See App::FeedController.
+        Tab(title: localizedAppString("Feed", comment: "Tab title"), path: "/app/feed", image: "play.circle", selectedImage: "play.circle.fill", isFeed: true),
         // Vocabulary sits third, next to Create rather than next to Home: it is
         // where the words the other two tabs produce end up.
         Tab(title: localizedAppString("Vocabulary", comment: "Tab title"), path: "/app/vocabulary", image: "text.book.closed", selectedImage: "text.book.closed.fill"),
         Tab(title: localizedAppString("Create", comment: "Tab title"), path: "/app/import_requests/new", image: "plus.circle", selectedImage: "plus.circle.fill")
     ]
 
-    func updateTabTitles(_ titles: [String]) {
-        guard titles.count == Self.tabs.count else { return }
-        for (controller, title) in zip(viewControllers ?? [], titles) {
-            controller.tabBarItem.title = title
+    /// `titles` are the four non-Feed tabs, in order — the server keeps that
+    /// array at four entries so builds without the Feed tab still accept it.
+    /// The Feed's title arrives separately.
+    func updateTabTitles(_ titles: [String], feedTitle: String?) {
+        let otherControllers = zip(Self.tabs, viewControllers ?? [])
+            .filter { tab, _ in !tab.isFeed }
+            .map { _, controller in controller }
+
+        if titles.count == otherControllers.count {
+            for (controller, title) in zip(otherControllers, titles) {
+                controller.tabBarItem.title = title
+            }
+        }
+
+        if let feedTitle, !feedTitle.isEmpty, let controller = viewControllers?[Self.feedTabIndex] {
+            controller.tabBarItem.title = feedTitle
         }
     }
 
     static let homeTabIndex = 0
+    static let feedTabIndex = tabs.firstIndex(where: \.isFeed)!
+    static let createTabIndex = tabs.firstIndex(where: { $0.path == "/app/import_requests/new" })!
 
     private var navigators: [Navigator] = []
     private var needsRoute: [Bool]
@@ -51,13 +73,11 @@ final class AppTabBarController: UITabBarController {
 
         viewControllers = zip(Self.tabs, navigators).map { tab, navigator in
             navigator.rootViewController.view.backgroundColor = appBackgroundColor
-            navigator.rootViewController.tabBarItem = UITabBarItem(
-                title: tab.title,
-                image: UIImage(systemName: tab.image),
-                selectedImage: UIImage(systemName: tab.selectedImage)
-            )
+            navigator.rootViewController.tabBarItem = Self.tabBarItem(for: tab)
             return navigator.rootViewController
         }
+
+        Self.applyCompactAppearance(to: tabBar)
 
         // Authentication is established by the first rendered /app page.
         // Keep the navigation controls out of the signed-out experience until
@@ -92,7 +112,7 @@ final class AppTabBarController: UITabBarController {
     }
 
     func selectTab(at index: Int) {
-        closeProfileMenus(except: index)
+        tabSelectionChanged(to: index)
         selectedIndex = index
         routeTabIfNeeded(at: index)
     }
@@ -128,7 +148,7 @@ final class AppTabBarController: UITabBarController {
         guard path.range(of: #"^/(?:daily_challenge(?:#day-[1-5])?|daily_practice(?:\?language_code=[A-Za-z-]+)?)$"#, options: .regularExpression) != nil,
               let url = URL(string: path, relativeTo: rootURL)?.absoluteURL else { return }
         let index = Self.homeTabIndex
-        closeProfileMenus(except: index)
+        tabSelectionChanged(to: index)
         selectedIndex = index
         needsRoute[index] = false
         navigators[index].route(VisitProposal(
@@ -144,7 +164,7 @@ final class AppTabBarController: UITabBarController {
     /// badge; an unknown slug just falls back to the ordinary Home.
     func showJustImported(courseSlug: String) {
         let index = Self.homeTabIndex
-        closeProfileMenus(except: index)
+        tabSelectionChanged(to: index)
         selectedIndex = index
 
         // The tab is now routed; don't let routeTabIfNeeded overwrite this with
@@ -168,8 +188,8 @@ final class AppTabBarController: UITabBarController {
     /// A custom-scheme video link starts the authenticated import handoff in
     /// Create. The server handles the POST and eventual course navigation.
     func importVideo(_ videoURL: URL) {
-        let index = 3
-        closeProfileMenus(except: index)
+        let index = Self.createTabIndex
+        tabSelectionChanged(to: index)
         selectedIndex = index
         needsRoute[index] = false
 
@@ -216,16 +236,58 @@ final class AppTabBarController: UITabBarController {
     }
 
     /// Each tab retains its webview, including the open state of HTML details
-    /// elements. Close profile menus before their tab moves to the background
-    /// so they are not still open when the user returns.
-    private func closeProfileMenus(except selectedIndex: Int) {
-        for index in navigators.indices where index != selectedIndex {
+    /// elements and anything playing in it. Before a tab moves to the
+    /// background, close its profile menus so they are not still open when the
+    /// user returns, and tell every page whether its tab is now on screen.
+    ///
+    /// The visibility events exist for the Feed: a background tab's WKWebView
+    /// keeps running, and a YouTube iframe in it would keep playing sound over
+    /// whatever tab the user moved to. feed_controller.js pauses on
+    /// `native-tab:hidden` and resumes on `native-tab:shown`; other pages ignore
+    /// them.
+    private func tabSelectionChanged(to selectedIndex: Int) {
+        for index in navigators.indices {
+            let isSelected = index == selectedIndex
+            let script = isSelected
+                ? "window.dispatchEvent(new CustomEvent('native-tab:shown'))"
+                : "document.querySelectorAll('[data-testid=app-profile-menu][open]').forEach((menu) => menu.removeAttribute('open')); window.dispatchEvent(new CustomEvent('native-tab:hidden'))"
+
             webViews(in: navigators[index].rootViewController.view).forEach { webView in
-                webView.evaluateJavaScript(
-                    "document.querySelectorAll('[data-testid=app-profile-menu][open]').forEach((menu) => menu.removeAttribute('open'))"
-                )
+                webView.evaluateJavaScript(script)
             }
         }
+    }
+
+    /// Smaller than the system default, so five tabs fit with room to spare,
+    /// with the Feed drawn as a larger accent-coloured play button.
+    private static func tabBarItem(for tab: Tab) -> UITabBarItem {
+        if tab.isFeed {
+            let configuration = UIImage.SymbolConfiguration(pointSize: 30, weight: .regular)
+            let image = UIImage(systemName: tab.image, withConfiguration: configuration)?
+                .withTintColor(accentColor, renderingMode: .alwaysOriginal)
+            let selectedImage = UIImage(systemName: tab.selectedImage, withConfiguration: configuration)?
+                .withTintColor(accentColor, renderingMode: .alwaysOriginal)
+            return UITabBarItem(title: tab.title, image: image, selectedImage: selectedImage)
+        }
+
+        let configuration = UIImage.SymbolConfiguration(pointSize: 17, weight: .regular)
+        return UITabBarItem(
+            title: tab.title,
+            image: UIImage(systemName: tab.image, withConfiguration: configuration),
+            selectedImage: UIImage(systemName: tab.selectedImage, withConfiguration: configuration)
+        )
+    }
+
+    private static func applyCompactAppearance(to tabBar: UITabBar) {
+        let titleFont = UIFont.systemFont(ofSize: 10, weight: .medium)
+        let appearance = UITabBarAppearance()
+        appearance.configureWithDefaultBackground()
+        for itemAppearance in [appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance, appearance.compactInlineLayoutAppearance] {
+            itemAppearance.normal.titleTextAttributes = [.font: titleFont]
+            itemAppearance.selected.titleTextAttributes = [.font: titleFont]
+        }
+        tabBar.standardAppearance = appearance
+        tabBar.scrollEdgeAppearance = appearance
     }
 
     private func webViews(in view: UIView) -> [WKWebView] {
@@ -243,7 +305,7 @@ final class AppTabBarController: UITabBarController {
 
 extension AppTabBarController: UITabBarControllerDelegate {
     func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
-        closeProfileMenus(except: selectedIndex)
+        tabSelectionChanged(to: selectedIndex)
         routeTabIfNeeded(at: selectedIndex)
     }
 }

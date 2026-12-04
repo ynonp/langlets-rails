@@ -3664,7 +3664,7 @@ Two more things to know before touching this:
 
 #### The app screens (`/app`)
 
-Home, mobile Library, Vocabulary, Create/Add-a-video and the Pro screens live under `App::BaseController` (`app/views/app/**`, `layouts/app.html.erb`). Home, `/app/library`, `/app/vocabulary` and `/app/pro` are **native-only** — `require_native_app` redirects browsers to `root_path` — with a `?native=1` session escape hatch (non-production) so the CSS can be worked on outside the simulator. (There was a `/app/credits` screen here too; it existed to sell consumable credit packs and was deleted with them.)
+Home, mobile Library, Feed, Vocabulary, Create/Add-a-video and the Pro screens live under `App::BaseController` (`app/views/app/**`, `layouts/app.html.erb`). Home, `/app/library`, `/app/feed`, `/app/vocabulary` and `/app/pro` are **native-only** — `require_native_app` redirects browsers to `root_path` — with a `?native=1` session escape hatch (non-production) so the CSS can be worked on outside the simulator. (There was a `/app/credits` screen here too; it existed to sell consumable credit packs and was deleted with them.)
 
 **Create/Add Video shares one route with the web; Vocabulary does not.** Add Video skips the presentation gate and chooses its web template variant for browser requests. Vocabulary has route-owned presentation instead: `/app/vocabulary` is native and `/vocabulary` is web. The separate controller and view prefixes prevent a sticky native preview session or a spoofed user agent from changing which Vocabulary design a URL renders. The web Library remains `/gallery`, and the shared primary web header links to Gallery, Vocabulary and Create.
 
@@ -3800,6 +3800,17 @@ Saving while an illustration is drawing leaves the existing background job
 running. The native saved-word detail finds the latest ready lookup for that
 user, token, and translation language. Its illustration frame polls while
 the job is drawing and shows the finished attachment when available.
+
+Solid Queue runs `BackfillVocabularyIllustrationsJob` daily at 06:30 in
+production. It scans saved custom vocabulary without a source video, an
+attached illustration, or a ready Dictionary illustration for the same
+owner, token, and translation language. Per-entry jobs run on a dedicated
+single-threaded queue and reuse `Dictionary::Media.illustrate` with the word,
+its translation, and its example sentence. They skip fresh in-flight
+Dictionary drawings and recheck eligibility before saving. Failed entries
+remain eligible for the next daily run. The generated WebP is an Active
+Storage attachment on the saved word. Review cards and the native saved-word
+detail can display it, with a ready Dictionary image taking precedence.
 
 The native tab label in the iOS/Android apps still says "Vocabulary"; the
 mockup's "Dictionary" title would need a native release to rename the tab, so
@@ -4045,6 +4056,63 @@ requires a personal playlist. A URL naming a filter that has since become empty
 falls back to All rather than leaving a selected pill with no corresponding
 option.
 
+#### Feed (`/app/feed`, the middle tab)
+
+The native tab bar has five tabs: Home, Library, **Feed**, Vocabulary, Create.
+Feed sits in the middle and is drawn as a play button (iOS `play.circle`
+symbol at 30pt in the accent colour, Android `ic_tab_feed`). The other tabs use
+smaller icons (17pt / 20dp) and 10pt/10sp labels so five fit.
+
+**What it shows.** `App::FeedController#show` lists the user's own library,
+meaning courses from their ready imports (`ready_imported_course_ids`) plus
+courses they enrolled in from any source. Each must be published and readable
+(`ChannelContentQuery.courses_visible_to`). Community Library content the user
+never added is excluded: the feed is for recall, not discovery. The list is
+capped at 150, filtered to courses with a lesson that has a medium, and
+shuffled on every visit. The feed is infinite: when the second-to-last slide
+becomes active, `feed_controller.js` appends another round of the same slides,
+reshuffled on the client from clean copies taken at connect. The same video is
+never played twice in a row across the boundary between rounds. Rounds are not
+trimmed, which is fine because a slide without an active player is only
+markup and a lazy poster. Each condition is its own `where(id: subquery)`. Do
+not combine them with `merge`, which *replaces* an earlier `id IN` condition
+instead of ANDing it.
+
+**Page and player.** The page renders only slide metadata (provider, video id,
+poster, practice lesson). `feed_controller.js` fetches each slide's subtitle
+track from `GET /app/feed/:course_slug/subtitles.json` (`Feed::Subtitles`)
+when the slide becomes active, and prefetches the next one. The track uses the
+full player's timing rules. The endpoint scopes lookups to the same library
+query, so it 404s for anything else. The scroller is `position: fixed` with
+`scroll-snap-type: y mandatory`, and an IntersectionObserver (60%) picks the
+active slide. **Only one provider iframe exists at a time**: activating a slide
+destroys the previous adapter and mounts a fresh `YoutubeAdapter` or
+`TiktokAdapter` with `controls: false`. It does not use `main-video-player`.
+The feed plays the whole transcript segment on a loop, with no lesson
+segments or `video:*` events. A transparent tap layer covers every iframe. It
+toggles play/pause, and it is also what lets vertical swipes reach the
+scroller, because an iframe would swallow the touch. TikTok is shown full-bleed,
+while YouTube is shown full-width and centred over a blurred poster.
+Mute (adapter `mute`/`unMute`, added for this screen) and the CC mode
+(both → original → off) are stored in `localStorage`.
+
+**Pausing when not visible.** A background tab's web view keeps running, so the
+native shells dispatch `native-tab:hidden` / `native-tab:shown` window events
+on every tab change. On iOS this is `AppTabBarController.tabSelectionChanged(to:)`,
+the same `evaluateJavaScript` sweep that closes profile menus. On Android it is
+`MainActivity.notifyTabVisibility` via `HotwireBottomNavigationController.setOnTabSelectedListener`.
+The feed also pauses on `visibilitychange` and before following its Practice
+or course links. Practice opens the first lesson the user hasn't finished
+(falling back to the first), as the usual lesson modal.
+
+**Native compatibility.** Tab titles still arrive as the four-entry `titles`
+array, because shipped builds drop the whole array unless its length matches
+their tab count. The Feed title travels separately as `feedTitle`
+(`shared/_native_tab_titles`, `bridge--tab-badge`). The path configuration
+disables pull-to-refresh for `/app/feed`, which would otherwise hijack a
+downward swipe on the first slide. Create's tab index is now 4 (iOS
+`createTabIndex`, Android `CREATE_TAB_INDEX`).
+
 #### Onboarding Flow
 1. **Acquisition**: Signed-out native users start at `/onboarding/welcome`, see the unlimited-import explanation at `/onboarding/beta` while beta is enabled, choose target languages, reminder channels, local time and timezone at `/onboarding/language`, continue to `/onboarding/video`, and preview the selected video in `/try`. The language and reminder choices stay in the session until authentication, when they enroll the account in the starter challenge.
 2. **Authentication**: Building the preview enters the shared signup or login flow. The server enforces authentication for protected native app requests via `ApplicationController#require_authentication_for_native_app`.
@@ -4113,7 +4181,7 @@ exchange, so an intercepted redirect yields a value the interceptor cannot spend
 since it is an unauthenticated endpoint that redirects on a supplied parameter.
 
 #### Key Files
-- `langlets-ios/langlets/langlets/AppTabBarController.swift` — Native tabs, per-tab navigators, lazy loading and tab state retention
+- `langlets-ios/langlets/langlets/AppTabBarController.swift` — Native tabs, per-tab navigators, lazy loading and tab state retention, Feed play-button tab, and `native-tab:hidden`/`shown` events
 - `langlets-ios/langlets/langlets/SceneDelegate.swift` — App entry point, bridge registration, and URL routing
 - `langlets-ios/langlets/langlets/NavigationViewControllers.swift` — Reusable controllers for native modal-close and navigation-bar-hidden screens
 - `langlets-ios/langlets/langlets/Bridge/TabBadgeComponent.swift` — the signal that reveals the tab bar (no tab is badged any more; its `count` is vestigial)

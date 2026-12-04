@@ -7,10 +7,12 @@ import { BridgeComponent } from "@hotwired/hotwire-native-bridge"
 // message keeps the shape TabBadgeComponent decodes.
 export default class extends BridgeComponent {
   static component = "tab-badge"
-  static values = { count: Number, titles: Array, locale: String }
+  static values = { count: Number, titles: Array, feedTitle: String, locale: String }
 
   connect() {
     super.connect()
-    this.send("badgeChanged", { count: this.countValue, titles: this.titlesValue, locale: this.localeValue })
+    // feedTitle is separate from titles so older app builds, which only accept
+    // a four-entry titles array, keep localizing their tabs.
+    this.send("badgeChanged", { count: this.countValue, titles: this.titlesValue, feedTitle: this.feedTitleValue, locale: this.localeValue })
   }
 }

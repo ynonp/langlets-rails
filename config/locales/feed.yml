@@ -1,0 +1,51 @@
+en:
+  app:
+    tabs:
+      feed: "Feed"
+    feed:
+      show:
+        page_title: "Feed"
+        title: "Feed"
+        play_pause: "Play or pause"
+        practice: "Practice"
+        mute: "Sound on or off"
+        captions: "Subtitles: both, original only, or off"
+        course: "Open the course"
+        empty:
+          title: "Your feed is empty"
+          body: "Videos you import or add to your library show up here in random order, so you can rewatch and practise them."
+          cta: "Browse the Library"
+he:
+  app:
+    tabs:
+      feed: "פיד סרטונים"
+    feed:
+      show:
+        page_title: "פיד סרטונים"
+        title: "פיד סרטונים"
+        play_pause: "הפעלה או השהיה"
+        practice: "תרגול"
+        mute: "הפעלה או השתקה של הקול"
+        captions: "כתוביות: שתיהן, מקור בלבד, או כבויות"
+        course: "פתיחת הקורס"
+        empty:
+          title: "הפיד שלך ריק"
+          body: "סרטונים שייבאת או הוספת לספרייה שלך יופיעו כאן בסדר אקראי, כדי שתוכל/י לצפות בהם שוב ולתרגל."
+          cta: "לספרייה"
+es:
+  app:
+    tabs:
+      feed: "Feed"
+    feed:
+      show:
+        page_title: "Feed"
+        title: "Feed"
+        play_pause: "Reproducir o pausar"
+        practice: "Practicar"
+        mute: "Activar o silenciar el sonido"
+        captions: "Subtítulos: ambos, solo original o desactivados"
+        course: "Abrir el curso"
+        empty:
+          title: "Tu feed está vacío"
+          body: "Los videos que importes o agregues a tu biblioteca aparecen aquí en orden aleatorio, para que los vuelvas a ver y practiques."
+          cta: "Explorar la biblioteca"

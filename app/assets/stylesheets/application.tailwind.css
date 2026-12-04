@@ -393,3 +393,205 @@
 [data-native-tabs] .course-menu-toast-offset {
   bottom: calc(1.5rem + var(--app-tab-bar-height) + env(safe-area-inset-bottom, 0px));
 }
+
+/* ---------------------------------------------------------------------------
+   Feed tab (app/views/app/feed/show.html.erb, feed_controller.js).
+   A full-bleed vertical pager. The scroller is fixed to the viewport, so it
+   runs under the status bar and under the native tab bar, like the mockup;
+   only the captions and the rail are lifted clear of the tab bar.
+   --------------------------------------------------------------------------- */
+.feed {
+  position: fixed;
+  inset: 0;
+  overflow-y: scroll;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  background: #000;
+  --feed-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+}
+.feed::-webkit-scrollbar { display: none; }
+[data-native-tabs] .feed {
+  --feed-bottom: calc(16px + var(--app-tab-bar-height) + env(safe-area-inset-bottom, 0px));
+}
+
+.feed-slide {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  background: #000;
+}
+
+.feed-backdrop {
+  position: absolute;
+  inset: -40px;
+  background-size: cover;
+  background-position: center;
+  filter: blur(28px) brightness(0.45);
+}
+
+/* Portrait (TikTok) fills the screen; landscape (YouTube) sits centred at full
+   width over its own blurred poster rather than being cropped to a sliver. */
+.feed-stage {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  aspect-ratio: 16 / 9;
+}
+.feed-slide[data-orientation="portrait"] .feed-stage {
+  top: 0;
+  bottom: 0;
+  transform: none;
+  aspect-ratio: auto;
+}
+.feed-poster,
+.feed-player,
+.feed-player iframe,
+.feed-player-mount {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.feed-poster { object-fit: cover; transition: opacity 200ms ease; }
+.feed-slide[data-started="true"] .feed-poster { opacity: 0; }
+
+.feed-tap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  -webkit-tap-highlight-color: transparent;
+}
+.feed-paused-icon {
+  width: 72px;
+  height: 72px;
+  color: rgb(255 255 255 / 0.85);
+  filter: drop-shadow(0 2px 8px rgb(0 0 0 / 0.5));
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.feed-slide[data-started="true"][data-playing="false"] .feed-paused-icon { opacity: 1; }
+
+.feed-top {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  inset-inline: 16px 76px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  pointer-events: none;
+}
+.feed-chip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.55);
+  color: var(--color-app-accent);
+  font-size: 12px;
+  font-weight: 700;
+}
+.feed-title {
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 0.7);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.feed-rail {
+  position: absolute;
+  inset-inline-end: 12px;
+  top: calc(64px + env(safe-area-inset-top, 0px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.feed-rail-btn,
+.feed-practice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-weight: 800;
+  font-size: 15px;
+}
+.feed-rail-btn svg { width: 24px; height: 24px; }
+.feed-practice {
+  flex-direction: column;
+  width: 60px;
+  height: 60px;
+  gap: 1px;
+  background: var(--color-app-accent);
+  color: var(--color-app-on-accent);
+  font-size: 10px;
+}
+.feed-practice svg { width: 22px; height: 22px; }
+
+.feed-icon-muted { display: none; }
+.feed[data-muted="true"] .feed-icon-sound { display: none; }
+.feed[data-muted="true"] .feed-icon-muted { display: block; }
+.feed[data-captions="original"] .feed-cc { color: var(--color-app-accent); }
+.feed[data-captions="both"] .feed-cc { color: #FFC94D; }
+.feed[data-captions="off"] .feed-cc { opacity: 0.55; text-decoration: line-through; }
+
+.feed-captions {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(var(--feed-bottom) + 10px);
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgb(0 0 0 / 0.6);
+  text-align: center;
+  pointer-events: none;
+  transition: opacity 150ms ease;
+}
+.feed-captions[data-empty],
+.feed[data-captions="off"] .feed-captions { opacity: 0; }
+.feed-original {
+  color: #fff;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.feed-translation {
+  margin-top: 4px;
+  color: #FFE7A3;
+  font-size: 16px;
+  line-height: 1.35;
+}
+.feed-translation:empty { display: none; }
+.feed[data-captions="original"] .feed-translation { display: none; }
+
+.feed-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--feed-bottom);
+  height: 3px;
+  background: rgb(255 255 255 / 0.2);
+  pointer-events: none;
+}
+.feed-progress > div {
+  height: 100%;
+  background: var(--color-app-accent);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+[dir="rtl"] .feed-progress > div { transform-origin: right; }

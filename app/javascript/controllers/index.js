@@ -79,6 +79,9 @@ application.register("deeplink-import", DeeplinkImportController)
 import DictionaryCardController from "./dictionary_card_controller"
 application.register("dictionary-card", DictionaryCardController)
 
+import FeedController from "./feed_controller"
+application.register("feed", FeedController)
+
 import FindAnswersController from "./find_answers_controller"
 application.register("find-answers", FindAnswersController)
 

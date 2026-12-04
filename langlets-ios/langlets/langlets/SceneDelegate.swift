@@ -288,7 +288,7 @@ extension SceneDelegate: NavigatorDelegate {
         // receipt is the native shell's confirmation that tabs are safe to
         // reveal.
         if let titles = notification.userInfo?["titles"] as? [String] {
-            tabBarController.updateTabTitles(titles)
+            tabBarController.updateTabTitles(titles, feedTitle: notification.userInfo?["feedTitle"] as? String)
         }
         tabBarController.setTabsVisible(true)
     }

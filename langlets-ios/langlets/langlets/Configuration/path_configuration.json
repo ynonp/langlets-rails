@@ -65,7 +65,11 @@
     "dropping them back onto Home mid-purchase. modal_style 'full' rather than",
     "'medium' because the plan cards, the CTA and the subscription disclosure",
     "all have to be visible at once — a detent that scrolls the price out of",
-    "view is an App Review rejection."
+    "view is an App Review rejection.",
+    "",
+    "The Feed tab root (/app/feed) turns pull-to-refresh off: it is a vertical",
+    "video pager, and on the first slide a downward swipe would otherwise reload",
+    "the page (and reshuffle the feed) instead of doing nothing."
   ],
   "rules": [
     {
@@ -149,6 +153,15 @@
       "properties": {
         "context": "modal",
         "modal_style": "full",
+        "pull_to_refresh_enabled": false
+      }
+    },
+    {
+      "patterns": [
+        "^/app/feed$"
+      ],
+      "properties": {
+        "context": "default",
         "pull_to_refresh_enabled": false
       }
     }

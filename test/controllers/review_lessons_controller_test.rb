@@ -36,6 +36,15 @@ class ReviewLessonsControllerTest < ActionDispatch::IntegrationTest
     end
     assert_select "[data-write-missing-word-activity-target='completionTranslation']"
     assert_select "[data-action='click->write-missing-word-activity#continue']"
+
+    lookup.illustration_unavailable!
+    entry.illustration.attach(io: StringIO.new("backfill image"), filename: "backfill.webp", content_type: "image/webp")
+    get review_lessons_url(language_code: @english.iso_name)
+
+    assert_select "[data-write-missing-word-activity-cards-value]" do |activity|
+      card = JSON.parse(activity.first["data-write-missing-word-activity-cards-value"]).sole
+      assert_equal rails_blob_path(entry.illustration), card["illustration_url"]
+    end
   end
 
   test "an empty review remains navigable" do

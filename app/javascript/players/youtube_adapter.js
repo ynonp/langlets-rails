@@ -34,6 +34,15 @@ export default class YoutubeAdapter {
     return this.player.pauseVideo();
   }
 
+  // Only the Feed toggles sound; lesson players never call these.
+  mute() {
+    return this.player.mute();
+  }
+
+  unMute() {
+    return this.player.unMute();
+  }
+
   seekTo(seconds) {
     // This is always a committed seek, never an in-progress scrub gesture.
     // Allow YouTube to request an unbuffered target instead of snapping to the

@@ -18,8 +18,10 @@ class PhraseTokenUser < ApplicationRecord
   belongs_to :phrase_token
   belongs_to :language
   belongs_to :last_review_lesson, class_name: "Lesson", optional: true
+  has_one_attached :illustration
   before_validation :pin_available_language, on: :create
-  after_commit :refresh_review_lesson, on: [ :create, :update, :destroy ]
+  after_commit :refresh_review_lesson, on: [ :create, :update, :destroy ],
+    if: -> { destroyed? || previously_new_record? || saved_changes.except("updated_at").present? }
 
   validates :phrase_token_id, uniqueness: { scope: :user_id }
 
@@ -31,6 +33,19 @@ class PhraseTokenUser < ApplicationRecord
   scope :practising, -> { where(practicing: true) }
   scope :paused, -> { where(practicing: false) }
   scope :due, -> { practising.where("next_review_at IS NULL OR next_review_at <= ?", Time.zone.now) }
+  scope :missing_review_illustration, -> {
+    dictionary_images = DictionaryLookup.with_ready_illustration.where(<<~SQL.squish)
+      dictionary_lookups.user_id = phrase_token_users.user_id
+      AND dictionary_lookups.phrase_token_id = phrase_token_users.phrase_token_id
+      AND dictionary_lookups.native_language_id = phrase_token_users.language_id
+    SQL
+
+    joins(phrase_token: :phrase)
+      .where(phrases: { medium_id: nil })
+      .where("phrases.user_id = phrase_token_users.user_id")
+      .where.missing(:illustration_attachment)
+      .where.not(dictionary_images.arel.exists)
+  }
 
   REVIEW_INTERVALS = [ 0.days, 1.day, 3.days, 7.days, 14.days, 30.days ].freeze
   enum :familiarity, { new_word: 0, learning: 1, familiar: 2, confident: 3, strong: 4, mastered: 5 }, prefix: true

@@ -98,6 +98,9 @@ Rails.application.routes.draw do
     # controller: pinned — a singular `resource` would otherwise look for
     # App::LibrariesController.
     resource :library, only: [ :show ], controller: "library"
+    # The Feed tab: the user's own library as a shuffled vertical video feed.
+    get "feed", to: "feed#show", as: :feed
+    get "feed/:course_slug/subtitles", to: "feed#subtitles", as: :feed_subtitles
     # The Dictionary at the top of the native Vocabulary tab: an AI card per
     # lookup, polled while it is written and illustrated, and saveable as a
     # vocabulary word. Declared before vocabulary_entries so "lookups" is never

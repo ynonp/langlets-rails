@@ -33,7 +33,7 @@ import dev.hotwire.navigation.util.applyDefaultImeWindowInsets
 import java.net.URLEncoder
 
 /**
- * The native shell: four bottom tabs, each owning its own NavigatorHost and
+ * The native shell: five bottom tabs, each owning its own NavigatorHost and
  * therefore its own web view and back stack, so switching tabs is instant and
  * every tab keeps its scroll position and page state.
  *
@@ -74,8 +74,19 @@ class MainActivity : HotwireActivity() {
                     startLocation = Langlets.rootUrl + "/app/library"
                 )
             ),
-            // Vocabulary sits third, next to Create rather than next to Home: it
-            // is where the words the other two tabs produce end up.
+            // The Feed sits in the middle, drawn as a play button: the user's own
+            // videos, shuffled, full screen. See App::FeedController.
+            HotwireBottomTab(
+                title = getString(R.string.tab_feed),
+                iconResId = R.drawable.ic_tab_feed,
+                configuration = NavigatorConfiguration(
+                    name = "feed",
+                    navigatorHostId = R.id.feed_navigator_host,
+                    startLocation = Langlets.rootUrl + "/app/feed"
+                )
+            ),
+            // Vocabulary sits next to Create rather than next to Home: it is
+            // where the words the other tabs produce end up.
             HotwireBottomTab(
                 title = getString(R.string.tab_vocabulary),
                 iconResId = R.drawable.ic_tab_vocabulary,
@@ -194,6 +205,31 @@ class MainActivity : HotwireActivity() {
             lazyLoadTabs = true
         )
         bottomNavigationController.load(tabs)
+        bottomNavigationController.setOnTabSelectedListener { index, _ -> notifyTabVisibility(index) }
+    }
+
+    /**
+     * Tell every tab's page whether it is now the one on screen. A background
+     * tab's WebView keeps running, so without this the Feed's video would keep
+     * playing sound over whichever tab the user moved to. feed_controller.js
+     * pauses on `native-tab:hidden` and resumes on `native-tab:shown`; other
+     * pages ignore both. The iOS counterpart is
+     * AppTabBarController.tabSelectionChanged(to:).
+     */
+    private fun notifyTabVisibility(selectedIndex: Int) {
+        tabs.forEachIndexed { index, tab ->
+            val event = if (index == selectedIndex) "native-tab:shown" else "native-tab:hidden"
+            val hostView = findViewById<View>(tab.configuration.navigatorHostId) ?: return@forEachIndexed
+            webViews(hostView).forEach { webView ->
+                webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('$event'))", null)
+            }
+        }
+    }
+
+    private fun webViews(view: View): List<WebView> {
+        if (view is WebView) return listOf(view)
+        if (view !is android.view.ViewGroup) return emptyList()
+        return (0 until view.childCount).flatMap { webViews(view.getChildAt(it)) }
     }
 
     // ------------------------------------------------------------------------
@@ -206,10 +242,20 @@ class MainActivity : HotwireActivity() {
      * layout hides it, because choosing a learning language is mandatory and
      * every tab behind it just redirects back into the flow.
      */
-    fun updateTabTitles(titles: List<String>) {
+    /**
+     * `titles` are the four non-Feed tabs, in order — the server keeps that
+     * array at four entries so builds without the Feed tab still accept it. The
+     * Feed's title arrives separately.
+     */
+    fun updateTabTitles(titles: List<String>, feedTitle: String?) {
         val menu = findViewById<BottomNavigationView>(R.id.bottom_nav).menu
-        if (titles.size != menu.size()) return
-        titles.forEachIndexed { index, title -> menu.getItem(index).title = title }
+        val otherIndexes = (0 until menu.size()).filter { it != FEED_TAB_INDEX }
+        if (titles.size == otherIndexes.size) {
+            otherIndexes.zip(titles).forEach { (index, title) -> menu.getItem(index).title = title }
+        }
+        if (!feedTitle.isNullOrEmpty() && FEED_TAB_INDEX < menu.size()) {
+            menu.getItem(FEED_TAB_INDEX).title = feedTitle
+        }
     }
 
     fun setTabsVisible(visible: Boolean) {
@@ -571,7 +617,8 @@ class MainActivity : HotwireActivity() {
 
     companion object {
         const val HOME_TAB_INDEX = 0
-        const val CREATE_TAB_INDEX = 3
+        const val FEED_TAB_INDEX = 2
+        const val CREATE_TAB_INDEX = 4
 
         private const val TAG = "MainActivity"
         private const val SHARE_NAVIGATION_MAX_ATTEMPTS = 40

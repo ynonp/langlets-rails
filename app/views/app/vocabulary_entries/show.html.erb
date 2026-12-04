@@ -7,17 +7,22 @@
   </p>
 
   <%= turbo_frame_tag dom_id(@entry, :illustration), class: "contents" do %>
-    <% if @dictionary_lookup&.illustration_drawing? %>
+    <% illustration = if @dictionary_lookup&.illustration_drawn? && @dictionary_lookup.illustration.attached?
+      @dictionary_lookup.illustration
+    elsif @entry.illustration.attached?
+      @entry.illustration
+    end %>
+    <% if illustration %>
+      <%= image_tag illustration,
+                    alt: t("app.dictionary.illustration_alt", word: @entry.word),
+                    class: "max-h-[240px] w-full rounded-[18px] object-contain bg-app-card" %>
+    <% elsif @dictionary_lookup&.illustration_drawing? %>
       <p class="text-center text-sm text-app-text-2" role="status"
          data-controller="dictionary-card"
          data-dictionary-card-url-value="<%= app_vocabulary_entry_path(@entry.id) %>"
          data-dictionary-card-pending-value="true">
         <%= t("app.dictionary.drawing") %>
       </p>
-    <% elsif @dictionary_lookup&.illustration_drawn? && @dictionary_lookup.illustration.attached? %>
-      <%= image_tag @dictionary_lookup.illustration,
-                    alt: t("app.dictionary.illustration_alt", word: @dictionary_lookup.headword),
-                    class: "max-h-[240px] w-full rounded-[18px] object-contain bg-app-card" %>
     <% end %>
   <% end %>
 
