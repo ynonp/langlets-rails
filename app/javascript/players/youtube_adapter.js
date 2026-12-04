@@ -8,18 +8,32 @@ import { PlayerState } from "./player_states";
 export default class YoutubeAdapter {
   static provider = "youtube";
 
-  constructor(element, { videoId, hl, controls }) {
-    this.player = YouTubePlayer(element, {
-      videoId,
-      playerVars: {
-        autoplay: 0,
-        playsinline: 1,
-        controls: controls ? 1 : 0,
-        modestbranding: 1,
-        rel: 0,
-        hl,
-      },
-    });
+  constructor(element, { videoId, hl, controls, allowAutoplay = false }) {
+    const playerVars = {
+      autoplay: 0,
+      playsinline: 1,
+      controls: controls ? 1 : 0,
+      modestbranding: 1,
+      rel: 0,
+      hl,
+    };
+
+    if (allowAutoplay) {
+      // Delegate autoplay to the cross-origin player before its navigation.
+      const iframe = document.createElement("iframe");
+      iframe.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+      iframe.allowFullscreen = true;
+      iframe.title = "YouTube video player";
+      const url = new URL(`https://www.youtube.com/embed/${encodeURIComponent(videoId)}`);
+      url.search = new URLSearchParams({
+        ...playerVars, enablejsapi: 1, origin: window.location.origin,
+      });
+      iframe.src = url.href;
+      element.appendChild(iframe);
+      this.player = YouTubePlayer(iframe);
+    } else {
+      this.player = YouTubePlayer(element, { videoId, playerVars });
+    }
   }
 
   whenReady() {

@@ -28,6 +28,10 @@ export default class extends Controller {
     this.muted = this.readSetting(STORAGE_MUTED, "true") === "true"
     this.captionMode = this.readSetting(STORAGE_CAPTIONS, "both")
     if (!CAPTION_MODES.includes(this.captionMode)) this.captionMode = "both"
+    const preloading = new URLSearchParams(window.location.search).has("feed_preload")
+    if (preloading && window.langletsFeedVisible === undefined) window.langletsFeedVisible = false
+    this.suspended = window.langletsFeedVisible === false
+    this.pendingSlide = null
     this.renderSettings()
 
     this.handleVisibility = this.handleVisibility.bind(this)
@@ -42,6 +46,12 @@ export default class extends Controller {
       threshold: 0.6,
     })
     this.slideTargets.forEach((slide) => this.slideTargetConnected(slide))
+
+    if (this.suspended && this.slideTargets.length > 0) {
+      const first = this.slideTargets[0]
+      this.loadSubtitles(first)
+      if (first.dataset.provider === "youtube") this.playerFor(first)
+    }
   }
 
   // Slides appended by appendRound() are targets too; watch them as they land.
@@ -128,12 +138,16 @@ export default class extends Controller {
   intersected(entries) {
     const visible = entries.filter((entry) => entry.intersectionRatio >= 0.6)
     if (visible.length === 0) {
-      if (entries.some((entry) => entry.target.closest(".feed-slide") === this.activeSlide)) this.deactivate()
+      const leaving = entries.map((entry) => entry.target.closest(".feed-slide"))
+      if (leaving.includes(this.pendingSlide)) this.pendingSlide = null
+      if (leaving.includes(this.activeSlide)) this.deactivate()
       return
     }
 
     const best = visible.sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0]
-    this.activate(best.target.closest(".feed-slide"))
+    const slide = best.target.closest(".feed-slide")
+    if (this.suspended || document.hidden) this.pendingSlide = slide
+    else this.activate(slide)
   }
 
   activate(slide) {
@@ -150,6 +164,8 @@ export default class extends Controller {
 
     const entry = this.playerFor(slide)
     this.current = entry
+    entry.positioned = false
+    entry.track = null
     this.playing = entry.state === PlayerState.PLAYING
     slide.dataset.playing = String(this.playing)
 
@@ -157,11 +173,12 @@ export default class extends Controller {
       if (this.current !== entry) return
       entry.track = track
       this.track = track
-      if (track && (!entry.embedAutoplay || this.playing)) entry.adapter.seekTo(track.start)
-      if (!entry.embedAutoplay && !this.userPaused && !document.hidden && !this.suspended) this.play(entry)
+      if (this.playing) this.positionAtTranscriptStart(entry)
       this.startTicking()
     })
 
+    if (entry.embedAutoplay) this.watchEmbedAutoplay(entry)
+    else if (this.canAutoplay(entry)) this.play(entry)
     this.keepNeighbours(slide)
   }
 
@@ -229,6 +246,7 @@ export default class extends Controller {
       adapter: new Adapter(mount, {
         videoId: slide.dataset.videoId,
         controls: !embedAutoplay,
+        allowAutoplay: !embedAutoplay,
         hl: document.documentElement.lang,
         autoplay: embedAutoplay && !document.hidden && !this.suspended,
         forceMuted: embedAutoplay,
@@ -236,7 +254,6 @@ export default class extends Controller {
       embedAutoplay,
       state: PlayerState.UNSTARTED,
       track: null,
-      started: false,
     }
     entry.adapter.onStateChange((state) => this.stateChanged(entry, state))
     this.players.set(slide, entry)
@@ -266,8 +283,7 @@ export default class extends Controller {
 
     if (state === PlayerState.PLAYING) {
       entry.slide.dataset.started = "true"
-      if (!entry.started && entry.embedAutoplay && entry.track) entry.adapter.seekTo(entry.track.start)
-      entry.started = true
+      this.positionAtTranscriptStart(entry)
       this.userPaused = false
     }
 
@@ -279,26 +295,47 @@ export default class extends Controller {
     if (state === PlayerState.ENDED && !this.userPaused) this.restart()
   }
 
+  positionAtTranscriptStart(entry) {
+    if (entry.positioned || !entry.track) return
+    entry.positioned = true
+    // YouTube can fall back to UNSTARTED if seekTo runs before the first play.
+    if (entry.track.start > 0) entry.adapter.seekTo(entry.track.start)
+  }
+
+  async watchEmbedAutoplay(entry) {
+    await entry.adapter.whenReady()
+    if (this.canAutoplay(entry) && !this.playing) this.scheduleAutoplayRetry(entry)
+  }
+
+  canAutoplay(entry) {
+    return this.current === entry && !this.userPaused && !this.suspended && !document.hidden
+  }
+
   async play(entry) {
     if (entry.embedAutoplay) {
+      clearTimeout(this.autoplayTimer)
       entry.adapter.playVideo()
       return
     }
 
     await entry.adapter.whenReady()
-    if (this.current !== entry || this.userPaused || this.suspended || document.hidden) return
+    if (!this.canAutoplay(entry)) return
 
     this.applyMute()
     entry.adapter.playVideo()
+    this.scheduleAutoplayRetry(entry)
+  }
 
+  scheduleAutoplayRetry(entry) {
     clearTimeout(this.autoplayTimer)
-    if (this.muted || this.autoMuted) return
     this.autoplayTimer = setTimeout(() => {
-      if (this.current !== entry || this.playing || this.userPaused || this.suspended || document.hidden) return
-      // Try muted playback if the initial attempt with sound stalled.
-      this.autoMuted = true
-      this.renderSettings()
-      this.applyMute()
+      if (!this.canAutoplay(entry) || this.playing) return
+      // An embed can stall while its card is still scrolling into view.
+      if (!entry.embedAutoplay && !this.muted && !this.autoMuted) {
+        this.autoMuted = true
+        this.renderSettings()
+        this.applyMute()
+      }
       entry.adapter.playVideo()
     }, AUTOPLAY_GRACE_MS)
   }
@@ -316,13 +353,21 @@ export default class extends Controller {
 
   resume() {
     this.suspended = false
-    if (document.hidden || this.userPaused || !this.current) return
-    this.play(this.current)
+    if (document.hidden) return
+    if (this.pendingSlide) {
+      const slide = this.pendingSlide
+      this.pendingSlide = null
+      if (slide !== this.activeSlide) {
+        this.activate(slide)
+        return
+      }
+    }
+    if (!this.userPaused && this.current) this.play(this.current)
   }
 
   handleVisibility() {
     if (document.hidden) this.suspend()
-    else this.resume()
+    else if (window.langletsFeedVisible !== false) this.resume()
   }
 
   // --- subtitles ---------------------------------------------------------

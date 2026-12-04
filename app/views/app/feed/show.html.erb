@@ -3,6 +3,9 @@
     provider iframe in it and no controller state to match. %>
 <% content_for :head do %>
   <meta name="turbo-cache-control" content="no-cache">
+  <% @courses.first(2).map(&:provider).uniq.each do |provider| %>
+    <link rel="preconnect" href="<%= provider == "tiktok" ? "https://www.tiktok.com" : "https://www.youtube.com" %>">
+  <% end %>
 <% end %>
 
 <% if @courses.empty? %>
@@ -18,7 +21,7 @@
   <%# Arrow keys page the feed on the web, like a swipe does on a phone. %>
   <div class="feed" data-controller="feed" data-testid="feed"
        data-action="keydown.down@window->feed#next keydown.up@window->feed#previous">
-    <% @courses.each do |course| %>
+    <% @courses.each_with_index do |course, index| %>
       <% lesson = @next_lessons[course.id] %>
       <section class="feed-slide"
                data-feed-target="slide"
@@ -30,7 +33,7 @@
                aria-label="<%= course.localized_name %>">
         <div class="feed-backdrop" style="background-image: url('<%= course.thumbnail_url %>')"></div>
         <div class="feed-stage">
-          <img class="feed-poster" src="<%= course.thumbnail_url %>" alt="" loading="lazy" decoding="async">
+          <img class="feed-poster" src="<%= course.thumbnail_url %>" alt="" loading="<%= index.zero? ? "eager" : "lazy" %>" decoding="async">
           <div class="feed-player" data-feed-player></div>
         </div>
 

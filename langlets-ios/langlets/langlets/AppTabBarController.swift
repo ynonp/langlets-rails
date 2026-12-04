@@ -6,7 +6,7 @@ import WebKit
 /// Navigator, so switching is instant and every tab keeps its webview — scroll
 /// position and page state survive.
 ///
-/// Tabs route lazily, on first selection, not up front. A signed-out cold
+/// Tabs route on first selection. Feed can warm after authentication. A signed-out cold
 /// launch would otherwise fire three parallel visits that all redirect to the
 /// sign-in root, doing redundant work and leaving three independent copies of
 /// the authentication flow alive.
@@ -61,6 +61,7 @@ final class AppTabBarController: UITabBarController {
 
     private var navigators: [Navigator] = []
     private var needsRoute: [Bool]
+    private var feedPreloadTask: Task<Void, Never>?
 
     init(navigatorDelegate: NavigatorDelegate) {
         needsRoute = Array(repeating: true, count: Self.tabs.count)
@@ -107,6 +108,8 @@ final class AppTabBarController: UITabBarController {
     /// webviews — sign-in or sign-out — since every tab's
     /// content is stale from that moment.
     func reloadAllTabs() {
+        feedPreloadTask?.cancel()
+        feedPreloadTask = nil
         needsRoute = Array(repeating: true, count: Self.tabs.count)
         routeTabIfNeeded(at: selectedIndex)
     }
@@ -210,6 +213,38 @@ final class AppTabBarController: UITabBarController {
         tabBar.isHidden = !visible
     }
 
+    /// Warm the feed after an authenticated page has rendered and had time
+    /// to paint. This uses the navigator that will actually show the feed.
+    func preloadFeedAfterAuthentication() {
+        let index = Self.feedTabIndex
+        updateFeedVisibility(isSelected: selectedIndex == index)
+        guard needsRoute[index], feedPreloadTask == nil else { return }
+
+        feedPreloadTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .milliseconds(500))
+            } catch {
+                return
+            }
+            guard let self else { return }
+            self.feedPreloadTask = nil
+            guard !self.tabBar.isHidden, self.selectedIndex != index else { return }
+            self.routeTabIfNeeded(at: index, preloadingFeed: true)
+        }
+    }
+
+    private func updateFeedVisibility(isSelected: Bool) {
+        let webView = navigators[Self.feedTabIndex].session.webView
+        guard webView.url?.path == Self.tabs[Self.feedTabIndex].path else { return }
+        let event = isSelected ? "shown" : "hidden"
+        webView.evaluateJavaScript("""
+            if (window.langletsFeedVisible !== \(isSelected)) {
+                window.langletsFeedVisible = \(isSelected);
+                window.dispatchEvent(new CustomEvent('native-tab:\(event)'));
+            }
+            """)
+    }
+
     /// Force-route the Home tab to its root URL, regardless of whether it
     /// has already been routed. Used by returnHome to recover from a stuck
     /// page (e.g. /profile) that clearAll alone won't replace.
@@ -220,15 +255,19 @@ final class AppTabBarController: UITabBarController {
 
     // MARK: - Private
 
-    private func routeTabIfNeeded(at index: Int) {
+    private func routeTabIfNeeded(at index: Int, preloadingFeed: Bool = false) {
         guard needsRoute[index] else { return }
         needsRoute[index] = false
 
         // replace_root rather than a plain route: a re-route after an auth or
         // language change must reset the tab's stack (and dismiss any modal
         // sitting on it), not push its root onto whatever is already there.
+        var url = Self.url(for: Self.tabs[index])
+        if preloadingFeed {
+            url = url.appending(queryItems: [URLQueryItem(name: "feed_preload", value: "1")])
+        }
         let proposal = VisitProposal(
-            url: Self.url(for: Self.tabs[index]),
+            url: url,
             options: VisitOptions(action: .replace),
             properties: ["presentation": "replace_root", "animated": false]
         )
@@ -246,6 +285,7 @@ final class AppTabBarController: UITabBarController {
     /// `native-tab:hidden` and resumes on `native-tab:shown`; other pages ignore
     /// them.
     private func tabSelectionChanged(to selectedIndex: Int) {
+        updateFeedVisibility(isSelected: selectedIndex == Self.feedTabIndex)
         for index in navigators.indices {
             let isSelected = index == selectedIndex
             let script = isSelected
@@ -253,7 +293,13 @@ final class AppTabBarController: UITabBarController {
                 : "document.querySelectorAll('[data-testid=app-profile-menu][open]').forEach((menu) => menu.removeAttribute('open')); window.dispatchEvent(new CustomEvent('native-tab:hidden'))"
 
             webViews(in: navigators[index].rootViewController.view).forEach { webView in
-                webView.evaluateJavaScript(script)
+                if index == Self.feedTabIndex && webView.url?.path == Self.tabs[index].path {
+                    if !isSelected {
+                        webView.evaluateJavaScript("document.querySelectorAll('[data-testid=app-profile-menu][open]').forEach((menu) => menu.removeAttribute('open'))")
+                    }
+                } else {
+                    webView.evaluateJavaScript(script)
+                }
             }
         }
     }

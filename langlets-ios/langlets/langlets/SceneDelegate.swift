@@ -291,6 +291,7 @@ extension SceneDelegate: NavigatorDelegate {
             tabBarController.updateTabTitles(titles, feedTitle: notification.userInfo?["feedTitle"] as? String)
         }
         tabBarController.setTabsVisible(true)
+        tabBarController.preloadFeedAfterAuthentication()
     }
 
     @objc private func tabVisibilityDidChange(_ notification: Notification) {

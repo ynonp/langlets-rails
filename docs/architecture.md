@@ -4096,14 +4096,19 @@ query, so it 404s for anything else. The scroller is `position: fixed` with
 `scroll-snap-type: y mandatory`, and an IntersectionObserver (60%) picks the
 active slide by observing its player area. At most three provider iframes
 exist. The feed warms the next subtitle track and YouTube iframe, and retains
-the previous YouTube iframe for back-swipes. YouTube plays once its player is
-ready and active, starts muted by default, and retries muted after 1.2s when an
-attempt with sound stalls. YouTube's controls stay accessible, with feed
+the previous YouTube iframe for back-swipes. The Feed explicitly grants
+autoplay permission on the YouTube iframe before it loads. YouTube plays
+once its player is ready and active and starts muted by default. Playback
+can start while subtitles load, and the seek waits for both the subtitle
+track and the first PLAYING event. If playback stalls, the
+feed tries once more muted after 1.2s. YouTube's controls stay accessible, with feed
 actions, subtitles, and swipe space outside the iframe.
 
 The active TikTok card mounts a fresh embed with `autoplay=1` and
 `force_muted=1`, removed when the slide deactivates. TikTok cards have no
-sound toggle for this autoplay mode. They retain a swipe layer with scripted
+sound toggle for this autoplay mode. After the iframe reports ready, the feed
+waits 1.2s for autoplay and sends one play command if the card is still active
+and playback has stalled. TikTok cards retain a swipe layer with scripted
 play/pause and use TikTok's state events to sync the transcript. Playback
 loops over the transcript segment. The feed stores the YouTube sound
 preference and CC mode (both → original → off) in `localStorage`.
@@ -4116,6 +4121,16 @@ the same `evaluateJavaScript` sweep that closes profile menus. On Android it is
 The feed also pauses on `visibilitychange` and before following its Practice
 or course links. Practice opens the first lesson the user hasn't finished
 (falling back to the first), as the usual lesson modal.
+
+**First visit on iOS.** After the authenticated tab badge arrives, the native
+shell schedules the Feed navigator's first visit in the background. The
+`feed_preload=1` query marker starts the page suspended, so it can load the
+first subtitle track and YouTube iframe without playing. Selection signals
+the Feed web view directly, even while detached. The authenticated page
+callback also reports the current selection so a tap during page load is
+handled. TikTok still mounts on activation. The Feed document preconnects to
+the first two cards' providers and eagerly loads the first poster. Android
+uses the same page hints.
 
 **Native compatibility.** Tab titles still arrive as the four-entry `titles`
 array, because shipped builds drop the whole array unless its length matches

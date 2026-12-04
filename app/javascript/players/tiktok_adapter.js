@@ -24,6 +24,7 @@ export default class TiktokAdapter {
 
   constructor(element, { videoId, controls, autoplay = false, forceMuted = false }) {
     this.ready = false;
+    this.readiness = new Promise((resolve) => { this.resolveReadiness = resolve; });
     this.pending = [];
     this.stateCallbacks = [];
     this.playbackClock = new InterpolatedPlaybackClock();
@@ -81,6 +82,7 @@ export default class TiktokAdapter {
       case "onPlayerReady":
         this.ready = true;
         this.flush();
+        this.resolveReadiness();
         break;
       case "onStateChange":
         this.playbackClock.setPlaying(data.value === PlayerState.PLAYING);
@@ -112,6 +114,10 @@ export default class TiktokAdapter {
     const queued = this.pending;
     this.pending = [];
     queued.forEach(([type, value]) => this.send(type, value));
+  }
+
+  whenReady() {
+    return this.readiness;
   }
 
   onStateChange(callback) {
@@ -155,6 +161,7 @@ export default class TiktokAdapter {
   }
 
   destroy() {
+    this.resolveReadiness();
     window.removeEventListener("message", this.handleMessage);
     this.iframe.remove();
   }
