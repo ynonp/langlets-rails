@@ -432,21 +432,36 @@
   filter: blur(28px) brightness(0.45);
 }
 
-/* Portrait (TikTok) fills the screen; landscape (YouTube) sits centred at full
-   width over its own blurred poster rather than being cropped to a sliver. */
+/* Keep the YouTube player in its own row, with feed UI outside the iframe. */
+.feed-slide[data-orientation="landscape"] {
+  display: grid;
+  grid-template-areas: "title" "player" "captions" "actions" "progress";
+  grid-template-rows: auto minmax(0, 1fr) auto auto 3px;
+  gap: 8px;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 12px var(--feed-bottom);
+}
+.feed-slide[data-orientation="landscape"] .feed-top,
+.feed-slide[data-orientation="landscape"] .feed-rail,
+.feed-slide[data-orientation="landscape"] .feed-captions,
+.feed-slide[data-orientation="landscape"] .feed-progress {
+  position: relative;
+  inset: auto;
+}
+.feed-slide[data-orientation="landscape"] .feed-top { grid-area: title; }
+.feed-slide[data-orientation="landscape"] .feed-captions { grid-area: captions; }
+.feed-slide[data-orientation="landscape"] .feed-rail {
+  grid-area: actions;
+  flex-direction: row;
+  justify-content: center;
+}
+.feed-slide[data-orientation="landscape"] .feed-progress { grid-area: progress; }
 .feed-stage {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  aspect-ratio: 16 / 9;
+  position: relative;
+  grid-area: player;
 }
 .feed-slide[data-orientation="portrait"] .feed-stage {
-  top: 0;
-  bottom: 0;
-  transform: none;
-  aspect-ratio: auto;
+  position: absolute;
+  inset: 0;
 }
 .feed-poster,
 .feed-player,
@@ -478,7 +493,7 @@
   opacity: 0;
   transition: opacity 150ms ease;
 }
-.feed-slide[data-started="true"][data-playing="false"] .feed-paused-icon { opacity: 1; }
+.feed-slide[data-playing="false"] .feed-paused-icon { opacity: 1; }
 
 .feed-top {
   position: absolute;

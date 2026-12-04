@@ -22,6 +22,10 @@ export default class YoutubeAdapter {
     });
   }
 
+  whenReady() {
+    return this.player.getIframe();
+  }
+
   onStateChange(callback) {
     this.player.on("stateChange", (event) => callback(event.data));
   }

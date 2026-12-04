@@ -22,7 +22,7 @@ const MARKER = "x-tiktok-player";
 export default class TiktokAdapter {
   static provider = "tiktok";
 
-  constructor(element, { videoId, controls }) {
+  constructor(element, { videoId, controls, autoplay = false, forceMuted = false }) {
     this.ready = false;
     this.pending = [];
     this.stateCallbacks = [];
@@ -33,7 +33,7 @@ export default class TiktokAdapter {
     this.state = PlayerState.UNSTARTED;
 
     this.iframe = document.createElement("iframe");
-    this.iframe.src = this.buildSrc(videoId, controls);
+    this.iframe.src = this.buildSrc(videoId, { controls, autoplay, forceMuted });
     this.iframe.allow = "autoplay; fullscreen; encrypted-media; picture-in-picture";
     this.iframe.setAttribute("allowfullscreen", "");
     this.iframe.style.border = "0";
@@ -45,7 +45,7 @@ export default class TiktokAdapter {
     element.appendChild(this.iframe);
   }
 
-  buildSrc(videoId, controls) {
+  buildSrc(videoId, { controls, autoplay, forceMuted }) {
     const params = new URLSearchParams({
       // The hidden audio-only player and the custom-chrome layouts pass
       // controls: false; the full player and watch-video activity pass true and
@@ -56,9 +56,7 @@ export default class TiktokAdapter {
       volume_control: controls ? "1" : "0",
       fullscreen_button: controls ? "1" : "0",
       timestamp: controls ? "1" : "0",
-      // Never autoplay: playback is always started by the app, from a user
-      // gesture, so browser autoplay policy doesn't silently swallow it.
-      autoplay: "0",
+      autoplay: autoplay ? "1" : "0",
       loop: "0",
       // No "watch next" recommendations and no description/music chrome — this
       // is a lesson, not a feed.
@@ -67,6 +65,7 @@ export default class TiktokAdapter {
       music_info: "0",
       native_context_menu: "0",
     });
+    if (forceMuted) params.set("force_muted", "1");
     return `${ORIGIN}/player/v1/${videoId}?${params}`;
   }
 

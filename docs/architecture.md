@@ -4094,23 +4094,19 @@ when the slide becomes active, and prefetches the next one. The track uses the
 full player's timing rules. The endpoint scopes lookups to the same library
 query, so it 404s for anything else. The scroller is `position: fixed` with
 `scroll-snap-type: y mandatory`, and an IntersectionObserver (60%) picks the
-active slide. **At most three provider iframes exist**: those of the active
-slide and its previous and next neighbours. Anything further away is
-destroyed. Each is a `YoutubeAdapter` or `TiktokAdapter` with
-`controls: false`. The next slide is *primed* while the current one plays: it
-is played muted until the provider reports PLAYING, which makes it buffer, then
-paused and parked at the transcript start. Swiping to it starts instantly, and
-swiping back to the previous slide reuses its paused player. Autoplay: the
-native shells allow sound without a gesture. In a browser, if the active video
-is not PLAYING within 1.2s, it is retried muted (`autoMuted`, not persisted),
-and the mute button shows muted, so one tap gives sound. It does not use `main-video-player`.
-The feed plays the whole transcript segment on a loop, with no lesson
-segments or `video:*` events. A transparent tap layer covers every iframe. It
-toggles play/pause, and it is also what lets vertical swipes reach the
-scroller, because an iframe would swallow the touch. TikTok is shown full-bleed,
-while YouTube is shown full-width and centred over a blurred poster.
-Mute (adapter `mute`/`unMute`, added for this screen) and the CC mode
-(both → original → off) are stored in `localStorage`.
+active slide by observing its player area. At most three provider iframes
+exist. The feed warms the next subtitle track and YouTube iframe, and retains
+the previous YouTube iframe for back-swipes. YouTube plays once its player is
+ready and active, starts muted by default, and retries muted after 1.2s when an
+attempt with sound stalls. YouTube's controls stay accessible, with feed
+actions, subtitles, and swipe space outside the iframe.
+
+The active TikTok card mounts a fresh embed with `autoplay=1` and
+`force_muted=1`, removed when the slide deactivates. TikTok cards have no
+sound toggle for this autoplay mode. They retain a swipe layer with scripted
+play/pause and use TikTok's state events to sync the transcript. Playback
+loops over the transcript segment. The feed stores the YouTube sound
+preference and CC mode (both → original → off) in `localStorage`.
 
 **Pausing when not visible.** A background tab's web view keeps running, so the
 native shells dispatch `native-tab:hidden` / `native-tab:shown` window events
