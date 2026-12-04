@@ -14,6 +14,13 @@ import UIKit
 /// The Android counterpart is `WebFragment`, which does the same thing through
 /// `showsAppBar`.
 final class WebViewController: HotwireWebViewController {
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = appBackgroundColor
+        visitableView.backgroundColor = appBackgroundColor
+        visitableView.activityIndicatorView.color = AppTabBarController.accentColor
+    }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
 

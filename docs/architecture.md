@@ -4078,14 +4078,14 @@ courses they enrolled in from any source. Each must be published and readable
 (`ChannelContentQuery.courses_visible_to`). Community Library content the user
 never added is excluded: the feed is for recall, not discovery. The list is
 capped at 150, filtered to courses with a lesson that has a medium, and
-shuffled on every visit. The feed is infinite: when the second-to-last slide
-becomes active, `feed_controller.js` appends another round of the same slides,
-reshuffled on the client from clean copies taken at connect. The same video is
-never played twice in a row across the boundary between rounds. Rounds are not
-trimmed, which is fine because a slide without an active player is only
-markup and a lazy poster. Each condition is its own `where(id: subquery)`. Do
-not combine them with `merge`, which *replaces* an earlier `id IN` condition
-instead of ANDing it.
+shuffled by course ID on each round. Rails renders up to five cards on the
+initial visit. As the learner reaches the last two loaded cards,
+`feed_controller.js` requests the next batch from `GET /app/feed/page.json`.
+The endpoint accepts a signed, user-scoped cursor and rechecks library
+visibility. It loads card and practice-link data for the current batch.
+When a round ends, the next cursor starts a fresh shuffle, avoiding the
+last course as the next first card when the library contains multiple
+courses. The client keeps appended cards for back-swipes.
 
 **Page and player.** The page renders only slide metadata (provider, video id,
 poster, practice lesson). `feed_controller.js` fetches each slide's subtitle
@@ -4122,8 +4122,12 @@ The feed also pauses on `visibilitychange` and before following its Practice
 or course links. Practice opens the first lesson the user hasn't finished
 (falling back to the first), as the usual lesson modal.
 
-**First visit on iOS.** After the authenticated tab badge arrives, the native
-shell schedules the Feed navigator's first visit in the background. The
+**First visit on iOS.** Cold launch creates a Hotwire navigator for the
+initial destination. Unvisited tabs use lightweight UIKit placeholders,
+which are replaced with a navigator on selection or when explicitly warmed.
+The native web visit shows the app background and a tinted activity
+indicator while the page loads. After the authenticated tab badge arrives,
+the shell schedules the Feed navigator's first visit in the background. The
 `feed_preload=1` query marker starts the page suspended, so it can load the
 first subtitle track and YouTube iframe without playing. Selection signals
 the Feed web view directly, even while detached. The authenticated page

@@ -18,13 +18,11 @@ const STORAGE_CAPTIONS = "langlets:feed:captions"
 
 export default class extends Controller {
   static targets = ["slide"]
+  static values = { nextUrl: String }
 
   connect() {
     this.subtitles = new Map()
     this.players = new Map()
-    // Pristine copies of the server-rendered slides, taken before any of them
-    // is activated: each further round is built from these.
-    this.templates = this.slideTargets.map((slide) => slide.cloneNode(true))
     this.muted = this.readSetting(STORAGE_MUTED, "true") === "true"
     this.captionMode = this.readSetting(STORAGE_CAPTIONS, "both")
     if (!CAPTION_MODES.includes(this.captionMode)) this.captionMode = "both"
@@ -54,12 +52,13 @@ export default class extends Controller {
     }
   }
 
-  // Slides appended by appendRound() are targets too; watch them as they land.
+  // Watch slides as each batch lands.
   slideTargetConnected(slide) {
     this.observer?.observe(slide.querySelector("[data-feed-player]"))
   }
 
   disconnect() {
+    this.pageRequest?.abort()
     this.observer?.disconnect()
     document.removeEventListener("visibilitychange", this.handleVisibility)
     window.removeEventListener("native-tab:hidden", this.handleTabHidden)
@@ -116,7 +115,10 @@ export default class extends Controller {
 
     const current = this.activeSlide ? this.slideTargets.indexOf(this.activeSlide) : 0
     const target = this.slideTargets[current + offset]
-    if (!target) return
+    if (!target) {
+      if (offset > 0) this.loadNextPage()
+      return
+    }
 
     // Scroll the snap container itself; the IntersectionObserver activates the
     // slide once it lands, exactly as it does after a swipe.
@@ -158,9 +160,7 @@ export default class extends Controller {
     this.userPaused = false
     slide.dataset.active = "true"
 
-    // Infinite feed: approaching the end appends another round of the same
-    // library in a fresh random order, so there is always a slide to swipe to.
-    if (this.slideTargets.indexOf(slide) >= this.slideTargets.length - 2) this.appendRound()
+    this.loadNextPage()
 
     const entry = this.playerFor(slide)
     this.current = entry
@@ -182,13 +182,29 @@ export default class extends Controller {
     this.keepNeighbours(slide)
   }
 
-  appendRound() {
-    const round = shuffle(this.templates)
-    const last = this.slideTargets.at(-1)
-    if (round.length > 1 && round[0].dataset.subtitlesUrl === last?.dataset.subtitlesUrl) {
-      round.push(round.shift())
+  async loadNextPage() {
+    if (!this.nextUrlValue || this.pageRequest || !this.activeSlide) return
+    if (this.slideTargets.indexOf(this.activeSlide) < this.slideTargets.length - 2) return
+
+    const request = new AbortController()
+    this.pageRequest = request
+    try {
+      const response = await fetch(this.nextUrlValue, {
+        headers: { Accept: "application/json" },
+        credentials: "same-origin",
+        signal: request.signal,
+      })
+      if (!response.ok) return
+      const { html, next_url: nextUrl } = await response.json()
+      if (request.signal.aborted) return
+      this.element.insertAdjacentHTML("beforeend", html)
+      this.nextUrlValue = nextUrl || ""
+      if (this.activeSlide) this.keepNeighbours(this.activeSlide)
+    } catch (error) {
+      if (!request.signal.aborted) console.warn("Could not load the next feed cards", error)
+    } finally {
+      if (this.pageRequest === request) this.pageRequest = null
     }
-    this.element.append(...round.map((template) => template.cloneNode(true)))
   }
 
   // Keep the previous YouTube player warm. TikTok autoplays on a fresh mount.
@@ -466,14 +482,4 @@ export default class extends Controller {
       // Private mode: the toggle still works for this visit.
     }
   }
-}
-
-// Fisher–Yates, on a copy.
-function shuffle(items) {
-  const result = [...items]
-  for (let i = result.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[result[i], result[j]] = [result[j], result[i]]
-  }
-  return result
 }

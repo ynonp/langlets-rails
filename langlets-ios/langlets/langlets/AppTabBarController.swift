@@ -59,7 +59,8 @@ final class AppTabBarController: UITabBarController {
     static let feedTabIndex = tabs.firstIndex(where: \.isFeed)!
     static let createTabIndex = tabs.firstIndex(where: { $0.path == "/app/import_requests/new" })!
 
-    private var navigators: [Navigator] = []
+    private weak var navigatorDelegate: NavigatorDelegate?
+    private var navigators: [Int: Navigator] = [:]
     private var needsRoute: [Bool]
     private var feedPreloadTask: Task<Void, Never>?
 
@@ -67,15 +68,12 @@ final class AppTabBarController: UITabBarController {
         needsRoute = Array(repeating: true, count: Self.tabs.count)
         super.init(nibName: nil, bundle: nil)
 
-        navigators = Self.tabs.map { tab in
-            Navigator(configuration: .init(name: tab.title, startLocation: Self.url(for: tab)),
-                      delegate: navigatorDelegate)
-        }
+        self.navigatorDelegate = navigatorDelegate
 
-        viewControllers = zip(Self.tabs, navigators).map { tab, navigator in
-            navigator.rootViewController.view.backgroundColor = appBackgroundColor
-            navigator.rootViewController.tabBarItem = Self.tabBarItem(for: tab)
-            return navigator.rootViewController
+        viewControllers = Self.tabs.map { tab in
+            let placeholder = UIViewController()
+            placeholder.tabBarItem = Self.tabBarItem(for: tab)
+            return placeholder
         }
 
         Self.applyCompactAppearance(to: tabBar)
@@ -100,7 +98,7 @@ final class AppTabBarController: UITabBarController {
     }
 
     var activeNavigator: Navigator {
-        navigators[selectedIndex]
+        navigator(at: selectedIndex)
     }
 
     /// Re-routes the visible tab to its root and queues a fresh load for the
@@ -116,7 +114,7 @@ final class AppTabBarController: UITabBarController {
 
     func selectTab(at index: Int) {
         tabSelectionChanged(to: index)
-        selectedIndex = index
+        showNavigator(at: index)
         routeTabIfNeeded(at: index)
     }
 
@@ -128,12 +126,12 @@ final class AppTabBarController: UITabBarController {
         selectTab(at: index)
     }
 
-    /// Reload a tab immediately, including while its navigator is in the
-    /// background, after another tab changes state that it displays.
+    /// Reload an open tab after another tab changes the state it displays.
+    /// An unopened tab will fetch current data on its first visit.
     func refreshTab(named name: String) {
         guard let index = Self.tabs.firstIndex(where: {
             $0.title.caseInsensitiveCompare(name) == .orderedSame
-        }) else { return }
+        }), let navigator = navigators[index] else { return }
 
         needsRoute[index] = false
 
@@ -142,23 +140,24 @@ final class AppTabBarController: UITabBarController {
             options: VisitOptions(action: .replace),
             properties: ["presentation": "replace_root", "animated": false]
         )
-        navigators[index].route(proposal)
+        navigator.route(proposal)
     }
 
-
     // Accept only the local challenge destination, never a URL from an arbitrary host.
-    func showStarterChallenge(path: String) {
+    @discardableResult
+    func showStarterChallenge(path: String) -> Bool {
         guard path.range(of: #"^/(?:daily_challenge(?:#day-[1-5])?|daily_practice(?:\?language_code=[A-Za-z-]+)?)$"#, options: .regularExpression) != nil,
-              let url = URL(string: path, relativeTo: rootURL)?.absoluteURL else { return }
+              let url = URL(string: path, relativeTo: rootURL)?.absoluteURL else { return false }
         let index = Self.homeTabIndex
         tabSelectionChanged(to: index)
-        selectedIndex = index
+        showNavigator(at: index)
         needsRoute[index] = false
-        navigators[index].route(VisitProposal(
+        navigator(at: index).route(VisitProposal(
             url: url,
             options: VisitOptions(action: .replace),
             properties: ["presentation": "replace_root", "animated": false]
         ))
+        return true
     }
 
     /// Land on Home with a freshly imported course as the hero — where a tapped
@@ -168,7 +167,7 @@ final class AppTabBarController: UITabBarController {
     func showJustImported(courseSlug: String) {
         let index = Self.homeTabIndex
         tabSelectionChanged(to: index)
-        selectedIndex = index
+        showNavigator(at: index)
 
         // The tab is now routed; don't let routeTabIfNeeded overwrite this with
         // the plain start URL afterwards.
@@ -185,7 +184,7 @@ final class AppTabBarController: UITabBarController {
             options: VisitOptions(action: .replace),
             properties: ["presentation": "replace_root", "animated": false]
         )
-        navigators[index].route(proposal)
+        navigator(at: index).route(proposal)
     }
 
     /// A custom-scheme video link starts the authenticated import handoff in
@@ -193,12 +192,12 @@ final class AppTabBarController: UITabBarController {
     func importVideo(_ videoURL: URL) {
         let index = Self.createTabIndex
         tabSelectionChanged(to: index)
-        selectedIndex = index
+        showNavigator(at: index)
         needsRoute[index] = false
 
         let url = rootURL.appending(path: "/app/import_requests/deeplink")
             .appending(queryItems: [URLQueryItem(name: "url", value: videoURL.absoluteString)])
-        navigators[index].route(VisitProposal(
+        navigator(at: index).route(VisitProposal(
             url: url,
             options: VisitOptions(action: .replace),
             properties: ["presentation": "replace_root", "animated": false]
@@ -234,7 +233,7 @@ final class AppTabBarController: UITabBarController {
     }
 
     private func updateFeedVisibility(isSelected: Bool) {
-        let webView = navigators[Self.feedTabIndex].session.webView
+        guard let webView = navigators[Self.feedTabIndex]?.session.webView else { return }
         guard webView.url?.path == Self.tabs[Self.feedTabIndex].path else { return }
         let event = isSelected ? "shown" : "hidden"
         webView.evaluateJavaScript("""
@@ -255,6 +254,28 @@ final class AppTabBarController: UITabBarController {
 
     // MARK: - Private
 
+    private func navigator(at index: Int) -> Navigator {
+        if let navigator = navigators[index] { return navigator }
+
+        let tab = Self.tabs[index]
+        let navigator = Navigator(configuration: .init(name: tab.title, startLocation: Self.url(for: tab)),
+                                  delegate: navigatorDelegate)
+        navigators[index] = navigator
+        guard var controllers = viewControllers else { return navigator }
+        let previouslySelected = selectedIndex
+        navigator.rootViewController.view.backgroundColor = appBackgroundColor
+        navigator.rootViewController.tabBarItem = controllers[index].tabBarItem
+        controllers[index] = navigator.rootViewController
+        setViewControllers(controllers, animated: false)
+        selectedIndex = previouslySelected
+        return navigator
+    }
+
+    private func showNavigator(at index: Int) {
+        let navigator = navigator(at: index)
+        selectedViewController = navigator.rootViewController
+    }
+
     private func routeTabIfNeeded(at index: Int, preloadingFeed: Bool = false) {
         guard needsRoute[index] else { return }
         needsRoute[index] = false
@@ -271,7 +292,7 @@ final class AppTabBarController: UITabBarController {
             options: VisitOptions(action: .replace),
             properties: ["presentation": "replace_root", "animated": false]
         )
-        navigators[index].route(proposal)
+        navigator(at: index).route(proposal)
     }
 
     /// Each tab retains its webview, including the open state of HTML details
@@ -286,13 +307,13 @@ final class AppTabBarController: UITabBarController {
     /// them.
     private func tabSelectionChanged(to selectedIndex: Int) {
         updateFeedVisibility(isSelected: selectedIndex == Self.feedTabIndex)
-        for index in navigators.indices {
+        for (index, navigator) in navigators {
             let isSelected = index == selectedIndex
             let script = isSelected
                 ? "window.dispatchEvent(new CustomEvent('native-tab:shown'))"
                 : "document.querySelectorAll('[data-testid=app-profile-menu][open]').forEach((menu) => menu.removeAttribute('open')); window.dispatchEvent(new CustomEvent('native-tab:hidden'))"
 
-            webViews(in: navigators[index].rootViewController.view).forEach { webView in
+            webViews(in: navigator.rootViewController.view).forEach { webView in
                 if index == Self.feedTabIndex && webView.url?.path == Self.tabs[index].path {
                     if !isSelected {
                         webView.evaluateJavaScript("document.querySelectorAll('[data-testid=app-profile-menu][open]').forEach((menu) => menu.removeAttribute('open'))")
@@ -390,6 +411,13 @@ final class AppTabBarController: UITabBarController {
 // MARK: - UITabBarControllerDelegate
 
 extension AppTabBarController: UITabBarControllerDelegate {
+    func tabBarController(_ tabBarController: UITabBarController, shouldSelect viewController: UIViewController) -> Bool {
+        guard let index = viewControllers?.firstIndex(where: { $0 === viewController }),
+              navigators[index] == nil else { return true }
+        selectTab(at: index)
+        return false
+    }
+
     func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
         tabSelectionChanged(to: selectedIndex)
         routeTabIfNeeded(at: selectedIndex)

@@ -52,6 +52,45 @@ module App
       assert_equal %w[feed-enrolled feed-imported], slugs.sort
     end
 
+    test "feed renders five cards at a time without repeating within a round" do
+      9.times do |index|
+        course = build_course!(owner: @user, slug: "feed-page-#{index}", video_id: format("P%010d", index))
+        Enrollment.create!(user: @user, course: course, source: :library)
+      end
+
+      get app_feed_path, headers: NATIVE
+
+      assert_response :success
+      first_ids = css_select("[data-testid=feed-slide]").map { |slide| slide["data-video-id"] }
+      assert_equal 5, first_ids.size
+
+      next_url = css_select("[data-feed-next-url-value]").first["data-feed-next-url-value"]
+      batches = [first_ids]
+      [5, 1, 5].each do |size|
+        get next_url, headers: NATIVE
+
+        assert_response :success
+        page = response.parsed_body
+        cards = Nokogiri::HTML.fragment(page.fetch("html")).css("[data-testid=feed-slide]")
+        assert_equal size, cards.size
+        batches << cards.map { |card| card["data-video-id"] }
+        next_url = page.fetch("next_url")
+      end
+
+      assert_equal 11, batches.first(3).flatten.uniq.size
+      assert_not_equal batches[2].last, batches[3].first
+    end
+
+    test "a feed cursor is scoped to the signed-in user" do
+      get app_feed_path, headers: NATIVE
+      next_url = css_select("[data-feed-next-url-value]").first["data-feed-next-url-value"]
+
+      sign_in @other
+      get next_url, headers: NATIVE
+
+      assert_response :not_found
+    end
+
     test "each slide links to practice" do
       get app_feed_path, headers: NATIVE
 

@@ -174,15 +174,18 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             object: nil
         )
 
-        tabBarController.start()
-
-        // Replay a notification that launched the app cold, now that the tab bar
-        // is up and can be routed.
-        if let slug = PushNotifications.shared.consumePendingCourseSlug() {
-            tabBarController.showJustImported(courseSlug: slug)
-        }
-        if let path = PushNotifications.shared.consumePendingChallengePath() {
-            tabBarController.showStarterChallenge(path: path)
+        // A notification can supply the first Home destination. Route it
+        // directly so a cold launch does not start a second request for /app.
+        let launchCourse = PushNotifications.shared.consumePendingCourseSlug()
+        let openedChallenge = PushNotifications.shared.consumePendingChallengePath().map {
+            tabBarController.showStarterChallenge(path: $0)
+        } ?? false
+        if !openedChallenge {
+            if let slug = launchCourse {
+                tabBarController.showJustImported(courseSlug: slug)
+            } else {
+                tabBarController.start()
+            }
         }
         if let url = connectionOptions.urlContexts.first?.url {
             handleAppURL(url)

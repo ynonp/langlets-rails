@@ -100,6 +100,7 @@ Rails.application.routes.draw do
     resource :library, only: [ :show ], controller: "library"
     # The Feed tab: the user's own library as a shuffled vertical video feed.
     get "feed", to: "feed#show", as: :feed
+    get "feed/page", to: "feed#page", as: :feed_page
     get "feed/:course_slug/subtitles", to: "feed#subtitles", as: :feed_subtitles
     # The Dictionary at the top of the native Vocabulary tab: an AI card per
     # lookup, polled while it is written and illustrated, and saveable as a

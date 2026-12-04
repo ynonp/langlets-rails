@@ -104,3 +104,28 @@ test("preloaded feed defers the visible card until tab selection", (t) => {
   controller.resume()
   assert.deepEqual(activated, [slide])
 })
+
+test("the next five cards are requested once when the active card nears the end", async (t) => {
+  const { controller } = setup(t)
+  const slides = Array.from({ length: 5 }, () => ({}))
+  const inserted = []
+  Object.assign(controller, {
+    activeSlide: slides[0],
+    slideTargets: slides,
+    nextUrlValue: "/app/feed/page.json?cursor=next",
+    element: { insertAdjacentHTML: (_position, html) => inserted.push(html) },
+    keepNeighbours() {},
+  })
+  const fetchPage = t.mock.method(globalThis, "fetch", async () => ({
+    ok: true,
+    json: async () => ({ html: "<section>Next batch</section>", next_url: "/app/feed/page.json?cursor=later" }),
+  }))
+
+  await controller.loadNextPage()
+  assert.equal(fetchPage.mock.callCount(), 0)
+  controller.activeSlide = slides[3]
+  await Promise.all([controller.loadNextPage(), controller.loadNextPage()])
+  assert.equal(fetchPage.mock.callCount(), 1)
+  assert.deepEqual(inserted, ["<section>Next batch</section>"])
+  assert.equal(controller.nextUrlValue, "/app/feed/page.json?cursor=later")
+})

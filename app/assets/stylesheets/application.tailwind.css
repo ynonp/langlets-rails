@@ -427,8 +427,10 @@
 .feed-backdrop {
   position: absolute;
   inset: -40px;
-  background-size: cover;
-  background-position: center;
+  width: calc(100% + 80px);
+  height: calc(100% + 80px);
+  max-width: none;
+  object-fit: cover;
   filter: blur(28px) brightness(0.45);
 }
 

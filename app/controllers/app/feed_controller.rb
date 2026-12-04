@@ -15,15 +15,22 @@ module App
   # library doesn't turn the first render into one giant transcript query.
   class FeedController < BaseController
     LIMIT = 150
+    PAGE_SIZE = 5
 
     def show
-      courses = library_courses.includes(:language, :course_translations).limit(LIMIT).to_a
-      first_lessons = first_lesson_by_course(courses.map(&:id))
-      @next_lessons = next_lesson_by_course(courses.map(&:id), first_lessons)
+      load_batch(shuffled_course_ids)
+    end
 
-      # Every visit reshuffles. Only courses with something to play survive:
-      # a course without a lesson has no medium, and so no transcript.
-      @courses = courses.select { |course| first_lessons.key?(course.id) && course.video_id.present? }.shuffle
+    def page
+      cursor = Rails.application.message_verifier(:feed_page).verified(params[:cursor].to_s, purpose: current_user.id.to_s)
+      return head :not_found unless cursor
+
+      load_batch(cursor)
+      response.headers["Cache-Control"] = "private, no-store"
+      render json: {
+        html: render_to_string(partial: "cards", formats: [:html]),
+        next_url: @next_url
+      }
     end
 
     def subtitles
@@ -42,6 +49,38 @@ module App
     end
 
     private
+
+    def load_batch(ids)
+      @courses = []
+      first_lessons = {}
+      # A course may have been removed or made private after the cursor was issued.
+      while @courses.empty? && ids.any?
+        batch_ids = ids.first(PAGE_SIZE)
+        ids = ids.drop(PAGE_SIZE)
+        @courses = library_courses.where(id: batch_ids).includes(:language, :course_translations).in_order_of(:id, batch_ids).to_a
+        first_lessons = first_lesson_by_course(@courses.map(&:id))
+        @courses.select! { |course| first_lessons.key?(course.id) && course.video_id.present? }
+      end
+
+      return if @courses.empty?
+
+      @next_lessons = next_lesson_by_course(@courses.map(&:id), first_lessons)
+      ids = shuffled_course_ids(after: @courses.last.id) if ids.empty?
+      if ids.any?
+        cursor = Rails.application.message_verifier(:feed_page).generate(ids, purpose: current_user.id.to_s)
+        @next_url = app_feed_page_path(cursor: cursor, format: :json)
+      end
+    end
+
+    def shuffled_course_ids(after: nil)
+      playable = Lesson.where.not(medium_id: nil).select(:course_id)
+      ids = library_courses.where(id: playable).order(:id).limit(LIMIT)
+                           .pluck(:id, :youtube_video_id, :main_media_url)
+                           .filter_map { |id, video_id, url| id if video_id.present? || VideoSource.video_id(url).present? }
+                           .shuffle
+      ids.rotate! if ids.size > 1 && ids.first == after
+      ids
+    end
 
     # Each condition is its own `where(id: subquery)`. Combining them with
     # `merge` would not AND them: merge replaces an earlier condition on the
